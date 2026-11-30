@@ -10,9 +10,8 @@ enquanto a Passarela seguia subindo. Este script mede, nas cheias de 2020 em dia
   3. hora a hora, nas cheias escolhidas: Passarela, Estrada do Ribeira 4 h antes e a diferença entre elas.
 
 Resultado (nov/2026): atrasos de 4 h (Estrada do Ribeira, correlação 0,94), 8 h (Barro Vermelho), 11 h
-(Lagoinha–Jacuí), 14 h (Rio Jacuí) e 22 h (Cunha). Na subida das cheias grandes a Passarela fica 60–67 cm
-abaixo da Estrada do Ribeira de 4 h antes e só para de subir quando ela baixa: pico 4–9 h depois do pico da
-Estrada do Ribeira, 41–70 cm abaixo dele (diferença menor nas cheias maiores).
+(Lagoinha–Jacuí), 14 h (Rio Jacuí) e 22 h (Cunha). Em 2026 o pico da Passarela veio 4–16 h depois do pico da
+Estrada do Ribeira, 42–64 cm abaixo (7 cheias). "sobe" não mede a duração da subida: procura o mínimo só nas 72 h antes.
 
 Uso: python anatomia_cheias.py [AAAA-MM-DD ...]   (datas das cheias para a tabela hora a hora; padrão: jan, fev e nov/2026)
 """

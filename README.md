@@ -381,20 +381,32 @@ do Ribeira, que é quem segura as últimas horas.
 
 (atraso que melhor liga a variação em 3 h de cada régua à da Passarela, com o rio alto)
 
-- As cheias na cidade são lentas: a Passarela sobe por 50–72 h. Quanto maior a cheia, mais o pico demora
-  depois do pico de Barro Vermelho: ~10 h nas pequenas, 16 h em dez/2024, 28 h em jan/2026.
-- Na subida das cheias grandes, a Passarela fica **60–67 cm abaixo do que a Estrada do Ribeira marcava 4 h
-  antes**, quase constante por mais de 24 h (jan/2026 e nov/2026). Ela só para de subir quando a Estrada do
-  Ribeira de 4 h antes começa a baixar: o pico vem 4–9 h depois do pico de lá e 41–70 cm abaixo dele
-  (diferença menor nas cheias maiores: −46 cm em jan/2026, −48 em fev/2026, −58 a −70 nas menores).
-- Testado como previsão (2026, cada cheia fora do próprio treino, rio acima de 3 m): "Passarela acompanha a
-  Estrada do Ribeira de 4 h antes" empata com a linha em 1–4 h (4 h: 5,7 → 4,9 cm) e piora em 6–8 h
-  (8 → 11 cm), porque aí é preciso prever a Estrada do Ribeira a partir de Barro. Pôr a Estrada do Ribeira
-  na regressão corta à metade o erro em 3–6 h com o rio agitado, mas não resolve 12 h perto do pico; ela só
-  tem histórico desde jan/2026. Não deixar a linha cair enquanto a Passarela sobe e a Estrada do Ribeira não
-  baixa melhora o topo das cheias grandes (12 h: 15,6 → 9,0 cm) e piora um pouco a subida das menores.
-- Próximo passo: montar as primeiras horas em cascata, na ordem em que a água desce (Estrada do Ribeira para
-  0–4 h, Barro → Estrada do Ribeira para 4–8 h…), e retreinar com esta cheia inteira.
+- O atraso entre o pico de Barro Vermelho e o da Passarela varia muito e não segue bem o tamanho: 28 h em
+  jan/2026, 18 h em nov/2026 e 16 h em dez/2024, mas também 17 e 39 h em cheias menores de 2025, e negativo
+  (picos quase juntos) em três outras.
+- Nas 7 cheias de 2026 analisadas hora a hora, o pico da Passarela veio 4–16 h depois do pico da Estrada do
+  Ribeira e 42–64 cm abaixo (42 e 46 nas duas maiores). Na subida, a Passarela fica abaixo do que a Estrada do
+  Ribeira marcava 4 h antes: 60–67 cm em nov/2026, 57–64 em jan/2026 e de 37 a 74 nas outras (não é constante).
+- **Previsões gravadas na cheia de 26–30/11/2026** (linha rio acima, pico real 4,56 m em 27/11 às 22h), erro
+  médio em cm, com "fica como está" entre parênteses:
+
+| Quando foi feita | 3 h | 6 h | 12 h | 24 h | Faixa acertou em 6 h |
+|---|---|---|---|---|---|
+| Subida (27/11, 9h–18h) | 5,9 (10,4) | 16,2 (17,0) | 42,0 (18,7) | 50,6 (127,8) | 17% |
+| Topo (27/11 18h – 28/11 3h) | 13,3 (6,7) | 28,3 (19,5) | 30,4 (86,5) | 121,8 (281,6) | 0% |
+| Descida (28/11, 3h–21h) | 10,4 (45,0) | 21,8 (88,6) | 37,6 (156,0) | 30,1 (190,9) | 33% |
+
+  No topo previu a descida cedo demais e, depois, devagar demais (24 h: 1,2 m acima do real). A faixa, que
+  deveria acertar ~80%, ficou estreita demais. É uma cheia só e as previsões (a cada ~10 min) são parecidas entre si.
+- **Retreino testado em 30/11/2026** (treino desde 2024, 8 cheias de 2026, cada uma fora do treino, rio agitado,
+  média das cheias). Esta cheia no treino não muda 3–12 h (12 h: 12,9 → 12,9 cm), melhora um pouco 24 h
+  (34,0 → 32,7) e piora 48 h (56,2 → 61,5). A Estrada do Ribeira na regressão: 3 h 3,9 → 3,5, 6 h 7,3 → 6,6,
+  12 h 12,9 → 12,2, sem ganho em 6 h no topo (6,9 → 7,1). *Correção: antes este texto dizia que ela cortava o
+  erro à metade em 3–6 h; a conta comparava com um modelo treinado só em 2026.*
+- **Não deixar a linha cair** enquanto a Passarela sobe e a Estrada do Ribeira não baixa: limites escolhidos com
+  as próprias cheias de 2026. Acima de 3,80 m (36 horas, só jan e nov/2026) o erro em 12 h cai de 16,2 para
+  8,7–9,7 cm; nas cheias menores piora (6 h: 9,2 → 10,5; 12 h: 17,9 → 18,6–21,0). Em 27/11 só valeria até as
+  18h, sem cobrir o topo. Não adotado.
 
 **Depois de 7 dias** o gráfico não prevê: previsão de chuva para semanas ou meses não é
 confiável o bastante. O gráfico vai só até o fim da previsão.
