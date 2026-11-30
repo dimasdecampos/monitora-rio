@@ -2123,10 +2123,12 @@ async function nivelDeReferencia() {
     const e = entradasRioAcima(pas, barro, cun);
     if (e) ref.ra = e;
     const mc = pm.rio_acima.cascata;
-    if (e && mc && e.p[0] > mc.nivel_cm[0]) {   // rio alto: também a Estrada do Ribeira e o Rio Jacuí
+    if (mc && u.nivel > mc.nivel_cm[0]) {   // rio alto: também a Estrada do Ribeira e o Rio Jacuí
       const [est, jac] = await Promise.all([ler(mc.estacoes.E).catch(() => []), ler(mc.estacoes.J).catch(() => [])]);
-      const c = entradasCascata(pas, est, barro, jac);
+      const c = e ? entradasCascata(pas, est, barro, jac) : null;
       if (c) ref.ca = c;
+      else ref.semCascata = [[mc.estacoes.E, est], [mc.estacoes.B, barro], [mc.estacoes.J, jac], [pm.rio_acima.cunha, cun]]   // sem a cascata: diz quais réguas faltam
+        .filter(([, ls]) => !ls?.length || Date.now() - ms(ls.at(-1)) > 2 * 36e5).map(([cod]) => cod);
     }
   }
   const comPluv = ref.versao === "A" ? "P" : ref.versao + "P";   // A → P, B → BP
@@ -2273,13 +2275,16 @@ function renderizarPrevisao(ref) {
     <p class="prev-frase">${picoRA
       ? (picoRA.md > H0 + 3
         ? `Pico provável: <strong>${naRegua(picoRA.md)} m</strong> ${quandoTexto(picoRA.x)}`
-        : `O rio deve <strong>baixar</strong>: cerca de <strong>${naRegua(picoRA.em24)} m</strong> em 24 h`)
-        + (prev.pico.alto > Math.max(picoRA.md, H0) + 5 ? `; pode chegar a <strong>${naRegua(prev.pico.alto)} m</strong> (9 em 10 chances de ficar abaixo disso)` : "")
+        : picoRA.em24 > H0 - 10
+        ? `O mais provável é <strong>ficar perto do nível atual</strong>: cerca de <strong>${naRegua(picoRA.em24)} m</strong> em 24 h`
+        : `O mais provável é <strong>baixar</strong>: cerca de <strong>${naRegua(picoRA.em24)} m</strong> em 24 h`)
+        + (prev.pico.alto > Math.max(picoRA.md, H0) + 5 ? `. ${H0 + g10 > picoRA.hi ? "Se chover mais que o esperado" : "Num cenário pior"}, pode chegar a <strong>${naRegua(prev.pico.alto)} m</strong> nas próximas 48 h (cerca de 1 chance em 10 de passar disso)` : "")
         + `. <span class="nota-ra">Pelas réguas rio acima e a chuva prevista.</span>`
       : (g50 < 10
         ? `O rio deve <strong>ficar perto do nível atual</strong> (${naRegua(H0)} m)`
         : `Pico mais provável: <strong>${naRegua(H0 + g50)} m</strong>`) + (g10 > g50 + 5 ? `; num cenário de mais chuva, pode chegar a <strong>${naRegua(H0 + g10)} m</strong>` : "") + "."}
       ${gatilho ? `<br>🌊 <strong>${apelido(gatilho.cod)} subiu ${fmt(gatilho.sobe, 0)} cm em ${gatilho.horas} h</strong>${estacoes[gatilho.cod]?.rio_acima?.horas_ate_cidade ? `: essa água chega à cidade em cerca de ${estacoes[gatilho.cod].rio_acima.horas_ate_cidade} h` : ""}. Subidas assim vieram antes de todas as cheias de ${config.previsao.gatilho.teste?.periodo || "2024–2026"}, mesmo quando a chance pela chuva era baixa.` : ""}
+      ${ref.semCascata ? `<span class="aviso-atraso">Previsão menos precisa: ${ref.semCascata.length ? `sem leitura recente de ${ref.semCascata.map(apelido).join(" e ")}` : "faltam leituras das réguas rio acima"}.</span>` : ""}
       ${idade > 3 ? `<span class="aviso-atraso">Atenção: a última leitura do rio é de ${ha(idade)}.</span>` : ""}</p>
     <div>
       <div class="rot" style="margin-bottom:8px">Chuva na bacia por dia (mm)</div>
