@@ -47,12 +47,13 @@ def br(cm):
     return f"{cm / 100:.2f}".replace(".", ",")
 
 
-def obter(url, tentativas=3):
+def obter(url, tentativas=3, espera=90):
     for n in range(tentativas):
         try:
-            return json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "monitor-rios"}), timeout=90))
+            return json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "monitor-rios"}), timeout=espera))
         except Exception as e:
-            print("erro", e); time.sleep(5 * (n + 1))
+            print("erro", e)
+            if n + 1 < tentativas: time.sleep(5 * (n + 1))
     return None
 
 
@@ -326,7 +327,90 @@ def calculadora(pm, versao, ref, f48, p24, p72, api, dc6=None, dc12=None, pluv=N
         # chance de chegar a ref + G: não pode ser maior que a de quem já está mais alto chegar lá
         alvo = ref + G
         return min([subir(G, ref)] + [subir(alvo - h, h) for h in passos(ref + 10, alvo)])
+    chance.subir = lambda G: subir(G, ref)   # só a subida a partir de ref (chanceDeSubir no painel)
     return chance
+
+
+# ---- resumo do quadro de previsão, gravado no Supabase: a mesma conta do painel (calcularPrevisao), que o
+# mostra enquanto o cálculo ao vivo não chega. Os avisos não usam nada daqui ----
+def chuva_cenarios(modelo, tempo, agora=None):
+    """Chuva de 48 h (mm, já com o fator da previsão) de cada um dos 31 cenários GFS, na média dos pontos da
+    bacia — igual ao painel. [] se o serviço não responder."""
+    pts = modelo["pontos"]
+    url = "https://ensemble-api.open-meteo.com/v1/ensemble?" + urllib.parse.urlencode({
+        "latitude": ",".join(str(p["lat"]) for p in pts), "longitude": ",".join(str(p["lon"]) for p in pts),
+        "hourly": "precipitation", "models": "gfs025", "forecast_days": 3, "timezone": "America/Sao_Paulo"})
+    d = obter(url, tentativas=1, espera=20)
+    if not d: return []
+    d = d if isinstance(d, list) else [d]
+    hora = (agora or datetime.now(BRT)).strftime("%Y-%m-%dT%H:00")
+    antes = [t for t in tempo if t <= hora]; tt = d[0]["hourly"]["time"]
+    if not antes or antes[-1] not in tt: return []
+    j = tt.index(antes[-1]); out = []
+    for k in (k for k in d[0]["hourly"] if k.startswith("precipitation")):
+        serie = [sum((p["hourly"][k][i] or 0) for p in d) / len(d) for i in range(len(tt))]
+        if j + 49 <= len(serie): out.append(sum(serie[j + 1:j + 49]) * modelo["fator_previsao"])
+    return out
+
+
+def chance_da_linha(pico, L):
+    """Igual a chanceDaLinha no painel."""
+    if not pico: return 0
+    lo, md, hi = pico["lo"], pico["md"], pico["hi"]
+    if L <= lo: return .9
+    if L <= md: return .5 + .4 * (md - L) / max(1, md - lo)
+    if L <= hi: return .1 + .4 * (hi - L) / max(1, hi - md)
+    return .1 * math.exp(-(L - hi) / 15)
+
+
+def pico_da_linha(linha, nivel, t_ms):
+    """Pico das próximas 48 h pela linha das réguas rio acima (cm) — igual a picoDaLinha no painel."""
+    if not linha: return None
+    pts = [(0, nivel / 100, nivel / 100, nivel / 100)] + [p for p in linha if p[0] <= 48]
+    pico = max(pts, key=lambda p: p[2]); em24 = next((p for p in pts if p[0] >= 24), pts[-1])
+    return {"md": pico[2] * 100, "x": t_ms + pico[0] * 36e5, "lo": max(p[1] for p in pts) * 100,
+            "hi": max(p[3] for p in pts) * 100, "em24": em24[2] * 100}
+
+
+def calcular_previsao(pm, H0, x, fs, pico, niveis):
+    """Igual a calcularPrevisao no painel. x = entradas do modelo; niveis = [(chave, cm)]."""
+    cs = [calculadora(pm, x["versao"], H0, f, x["p24"], x["p72"], x["api"], x.get("dc6") or 0, x.get("dc12") or 0, x.get("pluv")) for f in fs]
+    media = lambda vs: sum(vs) / len(vs)
+    chance = lambda G: media([c.subir(G) for c in cs])
+    probs = {k: max(media([c(cm - H0) for c in cs]), chance_da_linha(pico, cm)) for k, cm in niveis}
+    def subida(alvo):
+        for G in range(5, 701, 5):
+            if chance(G) < alvo: return G - 5
+        return 700
+    g50, g10 = subida(.5), subida(.1)
+    return {"probs": probs, "g50": g50, "g10": g10, "provavel": pico["md"] if pico else H0 + g50,
+            "alto": max(pico["hi"], H0 + g10) if pico else H0 + g10}
+
+
+def gatilho_rio_acima(gat, serie, agora=None):
+    """Subida da régua do gatilho, como no painel (leitura mais perto, até 1 h de diferença); None se não disparou."""
+    agora = agora or datetime.now(timezone.utc)
+    if not gat or not serie or agora - serie[-1][0] >= timedelta(hours=2): return None
+    t1, v1 = serie[-1]; alvo = t1 - timedelta(hours=gat["horas"])
+    t0, v0 = min(serie, key=lambda x: abs((x[0] - alvo).total_seconds()))
+    if abs((t0 - alvo).total_seconds()) >= 3600 or v1 - v0 < gat["sobe_cm"]: return None
+    return {"sobe": v1 - v0, "cod": gat["estacao"], "horas": gat["horas"]}
+
+
+def resumir(cfg, EST, modelo, series, linha, ctx):
+    """Resumo do quadro de previsão do painel para a régua principal; None se faltar a chuva dos cenários."""
+    P = cfg["principal"]; t1, H0 = series[P][-1]; pm = modelo["passarela"]
+    fs = chuva_cenarios(modelo, ctx["tempo"])
+    if len(fs) < 5: return None
+    x = {k: ctx[k] for k in ("versao", "p24", "p72", "api", "dc6", "dc12", "pluv")}
+    pico = pico_da_linha(linha, H0, t1.timestamp() * 1000) if ctx.get("ra") and pm.get("rio_acima") else None
+    cot = EST[P].get("cotas_cm", {})
+    niveis = [(k, cot[k]) for k, _ in reversed(COTAS) if k in cot] + [(f"cidade{f['cm']}", f["cm"]) for f in (cfg.get("faixas") or {}).get("cidade", [])]
+    c = calcular_previsao(pm, H0, x, fs, pico, niveis)
+    gat = (cfg.get("previsao") or {}).get("gatilho")
+    return {"probs": {k: round(v, 4) for k, v in c["probs"].items()}, "g50": c["g50"], "g10": c["g10"], "alto": round(c["alto"], 1),
+            "picoRA": {k: round(v, 1) for k, v in pico.items()} if pico else None,
+            "gatilho": gatilho_rio_acima(gat, series.get(gat["estacao"])) if gat else None}
 
 
 SEM_RIO_ACIMA_H = 6   # régua rio acima sem leitura há mais que isso: avisa
@@ -495,7 +579,8 @@ def verificar(bacia, mandar):
                        f"Previsão pelas réguas rio acima e a chuva prevista; pode mudar se chover forte.", "pico", nv_cheia)
         if r:
             try:
-                registrar_previsao(bacia, estado, modelo, cid, cot_p, r, agitado=bool(atual) or (p or 0) >= .1 or (d3 or 0) >= 5)
+                registrar_previsao(bacia, estado, modelo, cid, cot_p, r, agitado=bool(atual) or (p or 0) >= .1 or (d3 or 0) >= 5,
+                                   resumo=lambda linha: resumir(cfg, EST, modelo, s, linha, r[2]))
             except Exception as e:   # o registro é só para estudo: nunca atrapalha os avisos
                 print(f"::warning::{bacia}: previsão não registrada: {e!r}")
         # gatilho rio acima: subida forte numa régua a horas da cidade avisa a atenção mesmo com chance baixa
@@ -538,7 +623,7 @@ def verificar(bacia, mandar):
     return falhas
 
 
-def registrar_previsao(bacia, estado, modelo, serie, cotas, r, agitado):
+def registrar_previsao(bacia, estado, modelo, serie, cotas, r, agitado, resumo=None):
     """Guarda no Supabase (tabela monitora_previsao) a previsão feita agora: a linha do painel e a chance de
     chegar a cada cota em 48 h, com as entradas do modelo. Depois dá para comparar com o que o rio fez.
     Com o rio calmo, uma por hora; em cota, subindo ou com chance de cheia, a cada rodada (~10 min)."""
@@ -561,6 +646,9 @@ def registrar_previsao(bacia, estado, modelo, serie, cotas, r, agitado):
         "linha": [[h, round(lo * 100, 1), round(md * 100, 1), round(hi * 100, 1)] for h, lo, md, hi in linha] if linha else None,
         "tendencia_cm_h": round(tendencia_atual(serie) * 100, 1),
     }
+    if resumo:
+        try: dados["resumo"] = resumo(linha)
+        except Exception as e: print(f"::warning::{bacia}: resumo da previsão não calculado: {e!r}")
     supabase_rpc("monitora_registrar_previsao", {"p_token": token, "p_bacia": bacia, "p_leitura_em": t1.isoformat(), "p_nivel": nivel, "p_dados": dados})
     estado["previsao_registrada"] = time.time()
     print(f"{bacia}: previsão registrada ({len(dados['linha'] or [])} pontos na linha)")

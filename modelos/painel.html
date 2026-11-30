@@ -811,7 +811,7 @@ const ha = horas => horas < 1 ? `há ${Math.max(1, Math.round(horas * 60))} min`
 // preferências do visitante (só neste navegador)
 const ler = (k, padrao) => { try { const v = localStorage.getItem(`monitor-${BACIA}-${k}`); return v == null ? padrao : JSON.parse(v); } catch { return padrao; } };
 const guardar = (k, v) => { try { localStorage.setItem(`monitor-${BACIA}-${k}`, JSON.stringify(v)); } catch {} };
-const estado = { chuvaBacia: ler("chuvaBacia", true), mostrarMediana: ler("mostrarMediana", true), mostrarFaixa: ler("mostrarFaixa", true), estacao: null, vista: "inicio", modo: "agora", dias: 3, de: 1, ate: 12, metrica: "nmax", destaques: new Map(), janela: null, cursor: null };
+const estado = { chuvaBacia: ler("chuvaBacia", true), mostrarMediana: ler("mostrarMediana", true), mostrarFaixa: ler("mostrarFaixa", true), estacao: null, vista: "inicio", modo: "agora", dias: 7, de: 1, ate: 12, metrica: "nmax", destaques: new Map(), janela: null, cursor: null };
 let config, estacoes = {};
 window.monitor = estado;   // facilita testes e depuração pelo console
 window.monitorGraficos = () => graficos;
@@ -2112,6 +2112,83 @@ function chanceDeChegar(H0, x, f48, L) {
   return p;
 }
 
+function chanceDaLinha(pico, L) {
+  if (!pico) return 0;
+  const { lo, md, hi } = pico;
+  if (L <= lo) return .9;
+  if (L <= md) return .5 + .4 * (md - L) / Math.max(1, md - lo);
+  if (L <= hi) return .1 + .4 * (hi - L) / Math.max(1, hi - md);
+  return .1 * Math.exp(-(L - hi) / 15);
+}
+// ---- a conta do quadro de previsão, sem desenhar: o robô faz a mesma (alertas.resumir) para gravar o resumo
+// que aparece enquanto o cálculo ao vivo não chega (scripts/testar_previsao.py confere os dois) ----
+// x = entradas do modelo; fs = chuva de 48 h de cada cenário; picoRA = picoDaLinha ou null;
+// cotas = [{chave, cm}] da mais baixa para a mais alta; extras = faixas da cidade
+function calcularPrevisao(H0, x, fs, picoRA, cotas, extras) {
+  const chance = G => fs.reduce((s, f) => s + chanceDeSubir(H0, x, f, G), 0) / fs.length;
+  const chanceNivel = L => fs.reduce((s, f) => s + chanceDeChegar(H0, x, f, L), 0) / fs.length;
+  // chance de chegar a um nível: a maior entre o modelo de chuva e a faixa da linha rio acima
+  const probs = Object.fromEntries([...cotas, ...extras].map(n => [n.chave, Math.max(chanceNivel(n.cm), chanceDaLinha(picoRA, n.cm))]));
+  // pico provável (50%) e cenário pessimista (10%) — em cm acima do nível atual
+  const subida = alvo => { for (let G = 5; G <= 700; G += 5) if (chance(G) < alvo) return G - 5; return 700; };
+  const g50 = subida(.5), g10 = subida(.1);
+  return { probs, g50, g10, provavel: picoRA ? picoRA.md : H0 + g50, alto: picoRA ? Math.max(picoRA.hi, H0 + g10) : H0 + g10 };
+}
+// nível de risco: olha a próxima cota que ainda não foi passada. O gatilho rio acima só vale para a atenção
+function riscoDe(H0, cotas, probs, gatilho) {
+  const proxima = cotas.find(n => H0 < n.cm), pr = proxima ? probs[proxima.chave] : 1;
+  const g = gatilho && proxima?.chave === "atencao" ? gatilho : null;
+  const jaAcima = cotas.length > 0 && H0 >= cotas[0].cm;   // já em atenção: o risco é de piorar
+  const risco = !proxima ? ["Acima do transbordamento", "--extravasa"]
+    : g && pr < .6 ? ["Risco alto", "--alerta"]
+    : pr < .1 ? [jaAcima ? "Sem sinal de piora" : "Risco baixo", "--bom"]
+    : pr < .3 ? [jaAcima ? "Pode piorar" : "Risco moderado", "--atencao"]
+    : pr < .6 ? [jaAcima ? "Risco alto de piorar" : "Risco alto", "--alerta"]
+    : ["Risco muito alto", "--inundacao"];
+  return { risco, proxima, pr, gatilho: g };
+}
+function frasePrevisao(H0, c, picoRA, naRegua) {
+  return picoRA
+    ? (picoRA.md > H0 + 3
+      ? `Pico provável: <strong>${naRegua(picoRA.md)} m</strong> ${quandoTexto(picoRA.x)}`
+      : picoRA.em24 > H0 - 10
+      ? `O mais provável é <strong>ficar perto do nível atual</strong>: cerca de <strong>${naRegua(picoRA.em24)} m</strong> em 24 h`
+      : `O mais provável é <strong>baixar</strong>: cerca de <strong>${naRegua(picoRA.em24)} m</strong> em 24 h`)
+      + (c.alto > Math.max(picoRA.md, H0) + 5 ? `. ${H0 + c.g10 > picoRA.hi ? "Se chover mais que o esperado" : "Num cenário pior"}, pode chegar a <strong>${naRegua(c.alto)} m</strong> nas próximas 48 h (cerca de 1 chance em 10 de passar disso)` : "")
+      + `. <span class="nota-ra">Pelas réguas rio acima e a chuva prevista.</span>`
+    : (c.g50 < 10
+      ? `O rio deve <strong>ficar perto do nível atual</strong> (${naRegua(H0)} m)`
+      : `Pico mais provável: <strong>${naRegua(H0 + c.g50)} m</strong>`) + (c.g10 > c.g50 + 5 ? `; num cenário de mais chuva, pode chegar a <strong>${naRegua(H0 + c.g10)} m</strong>` : "") + ".";
+}
+const fraseGatilho = g => `🌊 <strong>${apelido(g.cod)} subiu ${fmt(g.sobe, 0)} cm em ${g.horas} h</strong>${estacoes[g.cod]?.rio_acima?.horas_ate_cidade ? `: essa água chega à cidade em cerca de ${estacoes[g.cod].rio_acima.horas_ate_cidade} h` : ""}.`;
+function barrasPrevisao(linhas, H0, probs, naRegua) {
+  return `<div class="probs" role="list" aria-label="Chance de passar de cada cota em 48 horas">
+      ${linhas.map(n => {
+        const p = probs[n.chave], ja = H0 >= n.cm;
+        return `<div class="prob${ja ? " ja" : ""}" role="listitem"><span class="nome"><i style="background:${tok(n.cor)}"></i><span>${n.nome}<small>${naRegua(n.cm)} m</small></span></span>
+          <span class="trilho"><span class="enche" style="width:${ja ? 100 : Math.max(1.5, p * 100)}%;background:${tok(n.cor)}"></span></span>
+          <b>${ja ? "✓ já" : p < .01 ? "<1%" : fmt(p * 100, 0) + "%"}</b></div>`;
+      }).join("")}
+    </div>`;
+}
+// enquanto a previsão ao vivo é calculada (chuva prevista e réguas, de fora), mostra a última que o robô gravou
+// no banco: GET simples, sem cabeçalhos (não precisa de consulta prévia do navegador)
+async function resumoPrevisao() {
+  if (!config.previsao) return;
+  const r = await fetch(`${PUSH.url}/rest/v1/rpc/monitora_ultima_previsao?p_bacia=${encodeURIComponent(BACIA)}&apikey=${PUSH.chave}`);
+  const d = r.ok ? await r.json() : null, c = d?.resumo;
+  if (!c || prev.ref) return;   // sem registro recente, ou o cálculo ao vivo já chegou
+  const H0 = d.nivel_cm, cotas = cotasDe(estacoes[P]).reverse(), extras = faixasCidade(P).map(n => ({ ...n, cm: n.cmP }));
+  if ([...cotas, ...extras].some(n => c.probs[n.chave] == null)) return;   // cotas mudaram no config
+  const naRegua = cm => fmt(cm / 100, 2), hora = new Date(d.feita_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const { risco, gatilho } = riscoDe(H0, cotas, c.probs, c.gatilho);
+  prev.resumo = true;
+  $("#pRisco").innerHTML = `<i style="background:${tok(risco[1])}"></i>${risco[0]}`;
+  $("#pSub").textContent = `${config.rio} em ${config.cidade} · ${apelido(P)} · resumo calculado às ${hora}`;
+  $("#pCorpo").innerHTML = `<span class="prev-carregando" id="pResumoNota">Calculada às ${hora} com o rio em ${naRegua(H0)} m. Atualizando…</span>
+    ${barrasPrevisao([...cotas, ...extras], H0, c.probs, naRegua)}
+    <p class="prev-frase">${frasePrevisao(H0, c, c.picoRA, naRegua)}${gatilho ? `<br>${fraseGatilho(gatilho)}` : ""}</p>`;
+}
 async function buscarPrevisao() {
   prev.modelo ??= await (await fetch(config.previsao.modelo)).json();
   const m = prev.modelo, lat = m.pontos.map(p => p.lat).join(","), lon = m.pontos.map(p => p.lon).join(",");
@@ -2240,15 +2317,18 @@ async function desenharPrevisao() {
     const ref = await nivelDeReferencia();
     if (!ref) throw new Error("sem leitura recente do rio");
     prev.ref = ref;
-    renderizarPrevisao(ref); desenharStats();
+    renderizarPrevisao(ref); prev.resumo = false; desenharStats();
     desenharImpactos(); verificarAvisos(); desenharFontes(); if (estado.vista === "graficos") desenharVisoes();
     if (estado.modo === "agora" && cache[estado.estacao]) desenharAgora(true);   // acrescenta a linha de previsão ao gráfico
     // com a cópia guardada (Open-Meteo fora do ar), tenta buscar uma previsão nova a cada minuto, por até 10 min
     if (prev.dados.copia && (prev.falhas = (prev.falhas || 0) + 1) <= 10) { clearTimeout(prev.retentar); prev.retentar = setTimeout(desenharPrevisao, 60e3); }
     else if (!prev.dados.copia) prev.falhas = 0;
   } catch (e) {
-    $("#pRisco").innerHTML = `<i style="background:${tok("--neutro")}"></i>indisponível`;
-    $("#pCorpo").innerHTML = `<span class="prev-carregando">Não foi possível calcular agora (${e.message}). Tentaremos de novo em instantes.</span>`;
+    if (prev.resumo) $("#pResumoNota").textContent = `Não foi possível atualizar agora (${e.message}); abaixo, o resumo calculado antes. Tentaremos de novo em instantes.`;
+    else {
+      $("#pRisco").innerHTML = `<i style="background:${tok("--neutro")}"></i>indisponível`;
+      $("#pCorpo").innerHTML = `<span class="prev-carregando">Não foi possível calcular agora (${e.message}). Tentaremos de novo em instantes.</span>`;
+    }
     // falha passageira (ex.: Open-Meteo 503): tenta de novo em 20 s, 40 s, 1 min… em vez de esperar a rodada de 15 min
     prev.falhas = (prev.falhas || 0) + 1;
     clearTimeout(prev.retentar);
@@ -2268,14 +2348,6 @@ function picoDaLinha(ref) {
 }
 // chance (0–1) de a linha rio acima chegar a L cm em 48 h, pela faixa dela: o máximo da borda de baixo
 // (1 em 10), da provável (5 em 10) e da de cima (9 em 10), ligados por retas; acima da borda de cima, cai rápido
-function chanceDaLinha(pico, L) {
-  if (!pico) return 0;
-  const { lo, md, hi } = pico;
-  if (L <= lo) return .9;
-  if (L <= md) return .5 + .4 * (md - L) / Math.max(1, md - lo);
-  if (L <= hi) return .1 + .4 * (hi - L) / Math.max(1, hi - md);
-  return .1 * Math.exp(-(L - hi) / 15);
-}
 // "por volta das 17h", "amanhã por volta das 3h", "no sábado por volta das 8h"
 function quandoTexto(t) {
   const d = new Date(t + 30 * 6e4), hoje = new Date(), h = d.getHours();   // arredonda para a hora cheia
@@ -2292,42 +2364,22 @@ function renderizarPrevisao(ref) {
   const fDet = soma(i + 1, i + 49) * fator;
   const cenarios = membros.map(mb => { const j = mb.tempo.indexOf(tempo[i]); return j < 0 || j + 49 > mb.serie.length ? null : mb.serie.slice(j + 1, j + 49).reduce((s, v) => s + v, 0) * fator; }).filter(v => v != null);
   const fs = cenarios.length >= 5 ? cenarios : [fDet];
-  const chance = G => fs.reduce((s, f) => s + chanceDeSubir(H0, x, f, G), 0) / fs.length;
-  const chanceNivel = L => fs.reduce((s, f) => s + chanceDeChegar(H0, x, f, L), 0) / fs.length;
-
   // com as réguas rio acima transmitindo, o pico vem da linha de previsão (vê a água que já desce o rio;
-  // o modelo de chuva acima não vê e, numa cheia em curso, dizia "fica perto do nível atual")
+  // o modelo de chuva não vê e, numa cheia em curso, dizia "fica perto do nível atual")
   const picoRA = picoDaLinha(ref);
-  // chance de chegar a um nível: a maior entre o modelo de chuva e a faixa da linha rio acima
-  const chanceTotal = cm => Math.max(chanceNivel(cm), chanceDaLinha(picoRA, cm));
   // cotas da régua principal (onde o modelo trabalha), da mais baixa para a mais alta
-  const linhas = cotasDe(estacoes[P]).reverse().map(n => ({ ...n, cesp: n.cm }));   // cotas da régua principal
-  const probs = Object.fromEntries(linhas.map(n => [n.chave, chanceTotal(n.cesp)]));
+  const linhas = cotasDe(estacoes[P]).reverse();
   // faixas da cidade acima das cotas (config.faixas.cidade): só mostram a chance, não mudam o risco nem os avisos
-  const extras = faixasCidade(P).map(n => ({ ...n, cesp: n.cmP, p: chanceTotal(n.cmP) }));
-  // pico provável (50%) e cenário pessimista (10%) — em cm acima do nível atual
-  const subida = alvo => { for (let G = 5; G <= 700; G += 5) if (chance(G) < alvo) return G - 5; return 700; };
-  const g50 = subida(.5), g10 = subida(.1);
+  const extras = faixasCidade(P).map(n => ({ ...n, cm: n.cmP }));
+  const c = calcularPrevisao(H0, x, fs, picoRA, linhas, extras), { probs, g10 } = c;
   // resultado na régua da cidade escolhida; para outras estações, na régua principal
   const reguaCod = REGUAS_CIDADE.includes(estado.estacao) ? estado.estacao : P;
   const paraRegua = cm => reguaCod === P ? cm : conv(reguaCod, cm);
-  prev.pico = picoRA ? { agora: H0, provavel: picoRA.md, alto: Math.max(picoRA.hi, H0 + g10), quando: picoRA.x, rioAcima: true }
-    : { agora: H0, provavel: H0 + g50, alto: H0 + g10 };   // na régua principal (usado em "o que alaga")
+  prev.pico = { agora: H0, provavel: c.provavel, alto: c.alto, ...(picoRA ? { quando: picoRA.x, rioAcima: true } : {}) };   // na régua principal (usado em "o que alaga")
   const naRegua = cm => fmt(paraRegua(cm) / 100, 2);
 
-  // nível de risco: olha a próxima cota que ainda não foi passada
-  const proxima = linhas.find(n => H0 < n.cesp);
-  const pr = proxima ? probs[proxima.chave] : 1;
-  // gatilho rio acima: só vale para a atenção (foi o que se testou)
-  const gatilho = ref.gatilho && proxima?.chave === "atencao" ? ref.gatilho : null;
+  const { risco, proxima, pr, gatilho } = riscoDe(H0, linhas, probs, ref.gatilho);
   prev.chanceProxima = proxima ? { p: pr, nome: proxima.nome, cm: proxima.cm, chave: proxima.chave, gatilho } : null;
-  const jaAcima = H0 >= linhas[0].cesp;   // já em atenção: o risco é de piorar
-  const risco = !proxima ? ["Acima do transbordamento", "--extravasa"]
-    : gatilho && pr < .6 ? ["Risco alto", "--alerta"]
-    : pr < .1 ? [jaAcima ? "Sem sinal de piora" : "Risco baixo", "--bom"]
-    : pr < .3 ? [jaAcima ? "Pode piorar" : "Risco moderado", "--atencao"]
-    : pr < .6 ? [jaAcima ? "Risco alto de piorar" : "Risco alto", "--alerta"]
-    : ["Risco muito alto", "--inundacao"];
   $("#pRisco").innerHTML = `<i style="background:${tok(risco[1])}"></i>${risco[0]}`;
 
   // chuva por dia: ontem + hoje + 5 dias, com a faixa dos cenários (10%–90%) quando houver
@@ -2352,32 +2404,15 @@ function renderizarPrevisao(ref) {
   const ord = fs.slice().sort((a, b) => a - b), f10 = ord[Math.floor(.1 * (ord.length - 1))], f90 = ord[Math.ceil(.9 * (ord.length - 1))];
   const mes = new Date().getMonth() + 1, anoAtual = new Date().getFullYear();
   const anosMes = [...prev.sazonal].filter(([k]) => +k.slice(5) === mes && +k.slice(0, 4) < anoAtual);
-  const comCheia = anosMes.filter(([, v]) => v >= linhas[0].cesp).length;
+  const comCheia = anosMes.filter(([, v]) => v >= linhas[0].cm).length;
   const idade = (Date.now() - ref.t) / 36e5;
   const t = m.passarela.teste;
 
   $("#pSub").textContent = `${config.rio} em ${config.cidade} · ${apelido(reguaCod)} · ${cenarios.length >= 5 ? `${cenarios.length} cenários de chuva (GFS)` : "previsão de chuva Open-Meteo"} · ${prev.dados.copia ? "previsão das" : "atualizado"} ${new Date(prev.quando).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${prev.dados.copia ? " (Open-Meteo fora do ar; tentando de novo)" : ""}`;
   $("#pCorpo").innerHTML = `
-    <div class="probs" role="list" aria-label="Chance de passar de cada cota em 48 horas">
-      ${[...linhas, ...extras].map(n => {
-        const p = n.p ?? probs[n.chave], ja = H0 >= n.cesp;
-        return `<div class="prob${ja ? " ja" : ""}" role="listitem"><span class="nome"><i style="background:${tok(n.cor)}"></i><span>${n.nome}<small>${naRegua(n.cesp)} m</small></span></span>
-          <span class="trilho"><span class="enche" style="width:${ja ? 100 : Math.max(1.5, p * 100)}%;background:${tok(n.cor)}"></span></span>
-          <b>${ja ? "✓ já" : p < .01 ? "<1%" : fmt(p * 100, 0) + "%"}</b></div>`;
-      }).join("")}
-    </div>
-    <p class="prev-frase">${picoRA
-      ? (picoRA.md > H0 + 3
-        ? `Pico provável: <strong>${naRegua(picoRA.md)} m</strong> ${quandoTexto(picoRA.x)}`
-        : picoRA.em24 > H0 - 10
-        ? `O mais provável é <strong>ficar perto do nível atual</strong>: cerca de <strong>${naRegua(picoRA.em24)} m</strong> em 24 h`
-        : `O mais provável é <strong>baixar</strong>: cerca de <strong>${naRegua(picoRA.em24)} m</strong> em 24 h`)
-        + (prev.pico.alto > Math.max(picoRA.md, H0) + 5 ? `. ${H0 + g10 > picoRA.hi ? "Se chover mais que o esperado" : "Num cenário pior"}, pode chegar a <strong>${naRegua(prev.pico.alto)} m</strong> nas próximas 48 h (cerca de 1 chance em 10 de passar disso)` : "")
-        + `. <span class="nota-ra">Pelas réguas rio acima e a chuva prevista.</span>`
-      : (g50 < 10
-        ? `O rio deve <strong>ficar perto do nível atual</strong> (${naRegua(H0)} m)`
-        : `Pico mais provável: <strong>${naRegua(H0 + g50)} m</strong>`) + (g10 > g50 + 5 ? `; num cenário de mais chuva, pode chegar a <strong>${naRegua(H0 + g10)} m</strong>` : "") + "."}
-      ${gatilho ? `<br>🌊 <strong>${apelido(gatilho.cod)} subiu ${fmt(gatilho.sobe, 0)} cm em ${gatilho.horas} h</strong>${estacoes[gatilho.cod]?.rio_acima?.horas_ate_cidade ? `: essa água chega à cidade em cerca de ${estacoes[gatilho.cod].rio_acima.horas_ate_cidade} h` : ""}. Subidas assim vieram antes de todas as cheias de ${config.previsao.gatilho.teste?.periodo || "2024–2026"}, mesmo quando a chance pela chuva era baixa.` : ""}
+    ${barrasPrevisao([...linhas, ...extras], H0, probs, naRegua)}
+    <p class="prev-frase">${frasePrevisao(H0, c, picoRA, naRegua)}
+      ${gatilho ? `<br>${fraseGatilho(gatilho)} Subidas assim vieram antes de todas as cheias de ${config.previsao.gatilho.teste?.periodo || "2024–2026"}, mesmo quando a chance pela chuva era baixa.` : ""}
       ${ref.semCascata ? `<br><span class="aviso-atraso">Previsão menos precisa: ${ref.semCascata.length ? `sem leitura recente de ${ref.semCascata.map(c => apelido(c)).join(", ").replace(/, ([^,]*)$/, " e $1")}` : "faltam leituras das réguas rio acima"}.</span>` : ""}
       ${idade > 3 ? `<span class="aviso-atraso">Atenção: a última leitura do rio é de ${ha(idade)}.</span>` : ""}</p>
     <div>
@@ -2993,6 +3028,7 @@ async function iniciar() {
   (config.pluviometros || []).forEach(e => estacoes[e.codigo] = { ...e, rio: "Pluviômetros", so_chuva: true });
   (config.pontos_chuva || []).filter(p => p.codigo).forEach(p => estacoes[p.codigo] = { ...p, rio: "Pontos de previsão", so_previsao: true });
   P = config.principal; REGUAS_CIDADE = config.reguas_cidade || [P];
+  resumoPrevisao().catch(() => {});   // não espera: se o banco falhar, a previsão ao vivo segue igual
   // os mesmos textos que scripts/montar_site.py grava no HTML publicado (textos_seo), para o Google ver um só título
   document.title = `${config.rio} hoje: nível e cheias em ${config.cidade}`;
   $("#tituloPagina").textContent = `Nível do ${config.rio} em ${config.cidade} em tempo real`;

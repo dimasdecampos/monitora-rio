@@ -54,25 +54,30 @@ def conferir_linha(bacia, P, modelo):
         py = alertas.trajetoria(modelo, serie, ctx, agora)
         casos.append(dict(tempo=tempo, media=media, ref={"H0": serie[-1][1], "t": t1.timestamp() * 1000, **({"dc6": dc6} if "B" in versao else {}), **({"ra": ra} if ra else {}), **({"ca": ca} if ca else {})},
                           leituras=[{"t": t.isoformat(), "nivel": v} for t, v in serie], agora=agora.timestamp() * 1000,
-                          py=[list(p) for p in py] if py else None))
+                          py=[list(p) for p in py] if py else None,
+                          pico=alertas.pico_da_linha(py, serie[-1][1], t1.timestamp() * 1000) if ra else None))
     js = f"""const pad = n => String(n).padStart(2, "0");
 const horaLocal = d => `${{d.getFullYear()}}-${{pad(d.getMonth() + 1)}}-${{pad(d.getDate())}}T${{pad(d.getHours())}}:00`;
 const comNivel = ls => ls.filter(l => l.nivel != null), ms = l => new Date(l.t).getTime();
 const P = {json.dumps(P)}, REGUAS_CIDADE = [P], estado = {{ estacao: P }}, config = {{ conversoes: {{}} }};
 const prev = {{ modelo: {json.dumps(modelo)} }}, cache = {{}};
 {funcoes_linha}
-const casos = {json.dumps([{k: v for k, v in c.items() if k != "py"} for c in casos])};
+{html[html.index("function picoDaLinha"):html.index('// "por volta das 17h"')]}
+const casos = {json.dumps([{k: v for k, v in c.items() if k not in ("py", "pico")} for c in casos])};
 console.log(JSON.stringify(casos.map(c => {{
   prev.ref = c.ref; prev.dados = {{ tempo: c.tempo, media: c.media }}; cache[P] = {{ leituras: c.leituras }}; Date.now = () => c.agora;
   const u = c.leituras.at(-1), r = linhaPrevista({{ x: ms(u), y: u.nivel / 100 }});
-  return r && r.pts.slice(1).map(p => [Math.round((p.x - ms(u)) / 36e5), p.lo, p.md, p.hi]);
+  return {{ pico: picoDaLinha(c.ref), linha: r && r.pts.slice(1).map(p => [Math.round((p.x - ms(u)) / 36e5), p.lo, p.md, p.hi]) }};
 }})));"""
     import os
     r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, encoding="utf-8", env={**os.environ, "TZ": "America/Sao_Paulo"})
     if r.returncode:
         print(f"{bacia}: erro ao rodar a linha do painel no Node:\n{r.stderr}"); return 1
     probs, pior = 0, 0
-    for c, pj in zip(casos, json.loads(r.stdout)):
+    for c, saida in zip(casos, json.loads(r.stdout)):
+        pj, a, b = saida["linha"], saida["pico"], c["pico"]
+        if (a is None) != (b is None) or (a and max(abs(a[k] - b[k]) for k in b) > 1e-6):
+            print(f"{bacia}: pico das 48 h diferente: painel {a}, robô {b}"); probs += 1
         if (pj is None) != (c["py"] is None) or (pj and len(pj) != len(c["py"])):
             print(f"{bacia}: linha com tamanho diferente: painel {pj and len(pj)}, robô {c['py'] and len(c['py'])}"); probs += 1; continue
         for a, b in zip(pj or [], c["py"] or []):
@@ -81,6 +86,42 @@ console.log(JSON.stringify(casos.map(c => {{
                 if probs < 5: print(f"{bacia}: linha diferente em {a[0]} h: painel {a[1:]}, robô {b[1:]}")
                 probs += 1; break
     print(f"{bacia}: linha de previsão, {len(casos)} casos ({usam} com a cascata), maior diferença painel × robô {pior:.1e} m")
+    return probs
+
+
+def conferir_resumo(bacia, modelo):
+    """Confere a conta do quadro de previsão (calcularPrevisao no painel × alertas.calcular_previsao no robô),
+    que o robô grava no Supabase e o painel mostra antes do cálculo ao vivo. Devolve quantos problemas achou."""
+    pm = modelo["passarela"]; rnd = random.Random(4); casos = []
+    versoes = [v for v in ("A", "B", "P", "BP") if f"pesos_{v}" in pm]
+    for k in range(40):
+        H0 = rnd.uniform(60, 400)
+        x = dict(p24=rnd.choice([0, rnd.uniform(0, 120)]), p72=rnd.uniform(0, 250), api=rnd.uniform(0, 400),
+                 versao=versoes[k % len(versoes)], dc6=rnd.uniform(-40, 120), dc12=rnd.uniform(-60, 180),
+                 pluv={f"l{h}": rnd.uniform(0, 30 * h ** .5) for h in (6, 12, 24, 72)})
+        base = rnd.choice([0, rnd.uniform(0, 40), rnd.uniform(0, 140)])
+        fs = [max(0, base + rnd.uniform(-20, 30)) for _ in range(rnd.choice([1, 31]))]
+        md = H0 + rnd.uniform(-5, 150)
+        pico = {"md": md, "lo": md - rnd.uniform(0, 30), "hi": md + rnd.uniform(0, 90), "em24": md, "x": 0} if k % 2 else None
+        niveis = [[f"n{i}", v] for i, v in enumerate([192, 232, 272, 312, 460])]
+        py = alertas.calcular_previsao(pm, H0, x, fs, pico, niveis)
+        casos.append(dict(H0=H0, x=x, fs=fs, pico=pico, niveis=niveis, py=py))
+    js = f"""const prev = {{ modelo: {json.dumps(modelo)} }};
+{funcoes}
+const casos = {json.dumps([{k: v for k, v in c.items() if k != "py"} for c in casos])};
+console.log(JSON.stringify(casos.map(c => calcularPrevisao(c.H0, c.x, c.fs, c.pico, c.niveis.map(([chave, cm]) => ({{ chave, cm }})), []))));"""
+    r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, encoding="utf-8")
+    if r.returncode:
+        print(f"{bacia}: erro ao rodar calcularPrevisao no Node: {r.stderr}"); return 1
+    probs, pior = 0, 0
+    for c, pj in zip(casos, json.loads(r.stdout)):
+        py = c["py"]
+        d = max([abs(py["probs"][k] - pj["probs"][k]) for k in py["probs"]] + [abs(py[k] - pj[k]) for k in ("g50", "g10", "provavel", "alto")])
+        pior = max(pior, d)
+        if d > 1e-9:
+            if probs < 5: print(f"{bacia}: resumo diferente: painel {pj}, robô {py}")
+            probs += 1
+    print(f"{bacia}: quadro de previsão, {len(casos)} casos, maior diferença painel × robô {pior:.1e}")
     return probs
 
 
@@ -152,6 +193,7 @@ console.log(JSON.stringify(casos.map(c => chanceDeChegar(c.H0, c, c.f48, c.L))))
             print(f"{bacia}: diferença na versão {c['versao']}: painel {pj:.6f}, robô {pp:.6f} (H0 {c['H0']:.1f}, alvo {c['L']:.1f})")
             erros += 1
     print(f"{bacia}: {len(casos)} casos, maior diferença painel × robô {pior:.1e}")
+    erros += conferir_resumo(bacia, modelo)
     erros += conferir_linha(bacia, cfg["principal"], modelo)
 
 sys.exit(f"{erros} problema(s)" if erros else 0)

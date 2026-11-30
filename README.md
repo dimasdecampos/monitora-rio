@@ -513,6 +513,10 @@ ou desliga a região.
   Um aviso só conta como dado quando chega por pelo menos um canal: se todos falharem, ele
   é tentado de novo na próxima rodada, e a rodada fica vermelha no GitHub (que manda e-mail).
   No Telegram, as mensagens vão em HTML (nomes com `_` ou `*` não quebram o envio).
+- **Resumo da previsão na abertura do painel:** quando grava a previsão no Supabase, o robô calcula também o quadro de
+  previsão (com os 31 cenários de chuva, mesma conta do painel; `scripts/testar_previsao.py` confere) e o guarda em
+  `dados.resumo`. O painel o mostra, com o horário, enquanto o cálculo ao vivo não chega; resumo gravado há mais de 90 min
+  não aparece (`scripts/supabase/monitora_previsao_leitura.sql`).
 - **Régua sem dados:** se a régua principal ficar sem leitura por mais que o atraso
   aceitável (`atraso_max_horas` + 1 h) em duas rodadas seguidas, sai um aviso "régua sem
   dados" com a última leitura. Ele se repete a cada 24 h, ou a cada 6 h se o rio estava em
