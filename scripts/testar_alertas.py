@@ -112,6 +112,22 @@ for bacia in comum.bacias():
         print(f"{bacia}: pico e descida, aviso \"começou a baixar\" como esperado")
     forma.clear()
 
+    # régua rio acima parada: um aviso depois de 3 rodadas, sem repetir; "voltou" quando transmite de novo
+    acima = [c for c, e in EST.items() if e.get("rio_acima", {}).get("horas_ate_cidade") and not e["rio_acima"].get("afluente")]
+    if acima:
+        alertas.PASTA_ESTADO = Path(tempfile.mkdtemp(prefix="alertas-teste-"))
+        niveis.clear(); niveis.update({c: 10 for c in EST}); c = acima[0]
+        passos = [("tudo transmitindo", 10, 10, []), ("para (1ª rodada)", None, 600, []), ("2ª rodada", None, 10, []),
+                  ("3ª rodada: avisa", None, 10, ["📡 atencao"]), ("continua parada: não repete", None, 3000, []),
+                  ("voltou", 10, 10, ["✅ atencao"]), ("cai de novo na mesma semana", None, 600, []),
+                  ("2ª", None, 10, []), ("3ª: não repete na semana", None, 10, [])]
+        for oque, v, minutos, esperado in passos:
+            niveis[c] = v
+            saiu, _ = rodada(bacia, P, 10, minutos)
+            if saiu != esperado:
+                erros += 1; print(f"ERRO {bacia}: rio acima, {oque}: esperava {esperado or 'nenhum aviso'}, saiu {saiu or 'nenhum aviso'}")
+        print(f"{bacia}: régua rio acima parada testada ({len(passos)} rodadas)")
+
 if not testadas:
     sys.exit("nenhuma bacia com cotas para testar")
 if erros:

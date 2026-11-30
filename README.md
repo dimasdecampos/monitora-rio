@@ -508,7 +508,7 @@ ou desliga a região.
   17h, perto de 4,38 m"), pela linha das réguas rio acima, a cada 6 h enquanto ainda sobe, e
   **começou a baixar** (pico e hora), uma vez por pico, quando o rio já desceu ≥ 10 cm do máximo
   das últimas 12 h e cai ≥ 5 cm em 3 h. Uma régua rio acima sem leitura há mais de 2 h não conta
-  como subindo. Cada tipo de aviso se repete no máximo a cada 6–12 h. Sem nenhum canal configurado,
+  como subindo; com todas assim, o quadro "Rio acima" diz "Sem dados" (e não "estável"). Cada tipo de aviso se repete no máximo a cada 6–12 h. Sem nenhum canal configurado,
   roda em modo de teste e só registra as mensagens.
   Um aviso só conta como dado quando chega por pelo menos um canal: se todos falharem, ele
   é tentado de novo na próxima rodada, e a rodada fica vermelha no GitHub (que manda e-mail).
@@ -516,7 +516,8 @@ ou desliga a região.
 - **Régua sem dados:** se a régua principal ficar sem leitura por mais que o atraso
   aceitável (`atraso_max_horas` + 1 h) em duas rodadas seguidas, sai um aviso "régua sem
   dados" com a última leitura. Ele se repete a cada 24 h, ou a cada 6 h se o rio estava em
-  alguma cota. Quando a régua volta, sai "voltou a transmitir".
+  alguma cota. Quando a régua volta, sai "voltou a transmitir". Régua rio acima sem leitura há
+  mais de 6 h também avisa (no máximo uma vez por semana por régua) e avisa quando volta.
 - **Vigia do robô ([healthchecks.io](https://healthchecks.io), grátis):** avisa por e-mail se
   o robô parar de rodar ou der erro. Crie uma conta, um *check* com período de 10 min e
   tolerância (*grace*) de 30 min, e copie o endereço de ping (`https://hc-ping.com/...`)

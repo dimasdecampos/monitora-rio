@@ -329,6 +329,9 @@ def calculadora(pm, versao, ref, f48, p24, p72, api, dc6=None, dc12=None, pluv=N
     return chance
 
 
+SEM_RIO_ACIMA_H = 6   # régua rio acima sem leitura há mais que isso: avisa
+
+
 def verificar(bacia, mandar):
     """Confere uma bacia e manda os avisos novos com mandar(cfg, texto, nivel) -> True se chegou.
 
@@ -431,6 +434,29 @@ def verificar(bacia, mandar):
         d = variacao(serie, 3)
         if d is not None and d >= 20 and pode("sobe-" + c, 6):
             avisar(f"🌊 *Água subindo em {EST[c]['nome']}*\n+{d:.0f} cm em 3 h ({br(s[c][-1][1])} m). Chega a {cfg['cidade']} em cerca de {EST[c]['rio_acima']['horas_ate_cidade']} h.", "sobe-" + c)
+
+    # 2b) régua rio acima parada: o aviso de subida dela fica mudo, e quem segue precisa saber
+    paradas, voltaram = [], []
+    for c in acima:
+        reg = estado.setdefault("rio_acima", {}).setdefault(c, {})
+        if s.get(c): reg["ultima"] = max(reg.get("ultima", 0), s[c][-1][0].timestamp())
+        if agora - reg.get("ultima", 0) <= SEM_RIO_ACIMA_H * 3600:
+            reg["rodadas"] = 0
+            if reg.get("parada"): voltaram.append(c)
+            continue
+        reg["rodadas"] = reg.get("rodadas", 0) + 1   # 3 rodadas seguidas: uma falha passageira da API não dispara
+        # no máximo um aviso por semana por régua (há régua que cai muitas vezes)
+        if reg["rodadas"] >= 3 and not reg.get("parada") and pode("ra-parada-" + c, 7 * 24): paradas.append(c)
+    if paradas:
+        def desde(c):
+            u = estado["rio_acima"][c].get("ultima")
+            return f"{nome(c)} (última leitura: {datetime.fromtimestamp(u, BRT):%d/%m às %H:%M})" if u else f"{nome(c)} (sem leitura há dias)"
+        if avisar(f"📡 *{rio}: sem dados rio acima*\nSem leitura há mais de {SEM_RIO_ACIMA_H} h: {', '.join(map(desde, paradas))}.\n"
+                  f"O aviso de água subindo ali fica parado. Os avisos de nível em {nome(P)} continuam."):
+            for c in paradas:
+                estado["rio_acima"][c]["parada"] = True; estado["avisos"]["ra-parada-" + c] = agora
+    if voltaram and avisar(f"✅ *{rio}: voltou a transmitir rio acima*\n{', '.join(map(nome, voltaram))}."):
+        for c in voltaram: estado["rio_acima"][c]["parada"] = False
 
     # 3) represamento por um afluente que deságua logo abaixo da cidade
     rep = cfg.get("represamento")

@@ -2456,8 +2456,8 @@ async function desenharRioAcima() {
     const ls = comNivel(rioAcima.dados[e.codigo] || []), u = ls.at(-1);
     const v = variacao(ls, 3), cl = cotasDe(e), st = u ? cl.find(n => u.nivel >= n.cm) : null;
     // régua sem leitura há mais de 2 h: a subida das últimas leituras não diz nada sobre agora
-    const parada = u && Date.now() - ms(u) > 2 * 36e5;
-    return { e, ls, u, dif: v && !parada ? v.delta : null, st };
+    const parada = !u || Date.now() - ms(u) > 2 * 36e5;
+    return { e, ls, u, parada, dif: v && !parada ? v.delta : null, st };
   };
   const trecho = lista.filter(e => !e.rio_acima.afluente).sort((a, b) => a.rio_acima.ordem - b.rio_acima.ordem).map(montar);
   trecho.push({ ...montar(cidade), cidade: true });
@@ -2484,18 +2484,25 @@ async function desenharRioAcima() {
   // resumo: a água está subindo em algum ponto rio acima?
   const subindo = trecho.filter(r => !r.cidade && r.dif != null && r.dif >= 10);
   const baixando = trecho.filter(r => !r.cidade && r.dif != null && r.dif <= -10);
-  const acimaCota = trecho.filter(r => !r.cidade && r.st);
+  const acimaCota = trecho.filter(r => !r.cidade && r.st && !r.parada);
+  // régua parada (ou sem leituras suficientes para a variação) não permite dizer que o rio está estável
+  const acima = trecho.filter(r => !r.cidade), cegas = acima.filter(r => r.dif == null);
+  const semLeitura = cegas.map(r => `${apelido(r.e.codigo)} sem leitura ${r.u ? ha((Date.now() - ms(r.u)) / 36e5) : "há mais de 2 dias"}`).join("; ");
   let resumo;
   if (subindo.length) {
     const h = Math.min(...subindo.map(r => r.e.rio_acima.horas_ate_cidade));
     resumo = ["Água subindo rio acima", "--alerta", `Subindo em ${subindo.map(r => r.e.nome.replace(" — ", " (") + (r.e.nome.includes(" — ") ? ")" : "")).join(", ")}. Essa água chega à cidade em cerca de ${h} h.`];
   } else if (acimaCota.length) resumo = ["Rio alto rio acima", "--atencao", `${acimaCota.map(r => r.e.nome).join(", ")} acima da cota de ${acimaCota[0].st.nome.toLowerCase()}.`];
   else if (baixando.length) resumo = ["Rio acima baixando", "--bom", "As réguas rio acima estão baixando."];
-  else resumo = ["Rio acima estável", "--bom", "Sem subida nas réguas rio acima nas últimas 3 h."];
+  else if (!cegas.length) resumo = ["Rio acima estável", "--bom", "Sem subida nas réguas rio acima nas últimas 3 h."];
+  else if (cegas.length === acima.length) resumo = ["Sem dados rio acima", "--neutro", `${semLeitura}: não dá para saber se o rio está subindo.`];
+  else resumo = ["Dados incompletos rio acima", "--neutro", `Sem subida nas réguas com leitura, mas ${semLeitura}.`];
+  if (cegas.length && (subindo.length || acimaCota.length || baixando.length)) resumo[2] += ` Atenção: ${semLeitura}.`;
   // afluente que deságua logo abaixo da cidade e, cheio, represa o rio principal (config.represamento)
   const rep = config.represamento, ch = rep && afl.find(r => r.e.codigo === rep.afluente), cid = trecho.at(-1);
   rioAcima.represa = null;
-  if (ch?.u) {
+  if (ch?.parada) rioAcima.represa = ["sem dados", "--neutro", `${rep.nome} sem leitura recente: não dá para avaliar o represamento.`];
+  else if (ch?.u) {
     const at = estacoes[rep.afluente].cotas_cm.atencao, alto = ch.u.nivel >= at, rapido = ch.dif != null && ch.dif >= 30;
     const cidadeAlta = cid?.u && cid.u.nivel >= estacoes[P].cotas_cm.alerta;
     const rio = config.rio.replace("Rio ", "");
