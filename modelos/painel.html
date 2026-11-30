@@ -957,7 +957,7 @@ async function buscarVivo(cod) {
 }
 // redesenha só o que depende da leitura de agora
 function aoChegarVivo(cod) {
-  if (cod === estado.estacao) { desenharHero(); desenharStats(); if (estado.modo === "agora") desenharAgora(true); }
+  if (cod === estado.estacao) { desenharHero(); desenharStats(); if (estado.modo === "agora") desenharAgora(true); else if (compCache?.fino) definirJanela(...estado.janela); }
   if (cod === P) {
     desenharPrevisao(); desenharImpactos(); desenharRioAcima(); desenharFontes();
     if (estado.vista === "graficos") { desenharMemoria(); desenharVisoes(); }
@@ -1814,6 +1814,60 @@ function alternarDestaque(s) {
   desenharLinhas();
 }
 
+// "Comparar anos" de perto (nível máximo, até 45 dias): leituras de hora em hora, como em "Últimos dias"
+const MAX_HORARIO = 45, mesesNivel = new Map();   // "código/AAAA-MM" -> Map(dia -> leituras), ou a promessa enquanto carrega
+function carregarMesNivel(cod, mes) {
+  const k = `${cod}/${mes}`;
+  if (!mesesNivel.has(k)) mesesNivel.set(k, fetch(`historico/${cod}/${mes}.json`).then(r => {
+    if (r.ok) return r.json();
+    if (r.status === 404) return null;   // mês que não existe nesta régua
+    throw new Error(r.status);
+  }).then(j => {
+    const dias = new Map();
+    for (const [h, nivel] of j?.dados || []) {
+      if (nivel == null) continue;
+      const d = h.slice(0, 10);
+      if (!dias.has(d)) dias.set(d, []);
+      dias.get(d).push([+h.slice(11, 13) / 24 + +h.slice(14, 16) / 1440, nivel]);
+    }
+    mesesNivel.set(k, dias);
+  }).catch(() => mesesNivel.delete(k)));   // falhou: tenta de novo na próxima vez
+  return mesesNivel.get(k);
+}
+// dia do calendário na posição x da temporada s (null no 29/fev de ano não bissexto)
+function diaEm(s, x) {
+  const ref = new Date(refIni() + x * 864e5), m = ref.getUTCMonth() + 1, d = `${vira() && m <= estado.ate ? s + 1 : s}-${p2(m)}-${p2(ref.getUTCDate())}`;
+  return new Date(d + "T12:00Z").getUTCDate() === ref.getUTCDate() ? d : null;
+}
+// meses que faltam carregar para mostrar a janela [a, b] das temporadas em destaque
+function mesesFaltando(a, b) {
+  const cod = estado.estacao, out = new Set();
+  for (const s of estado.destaques.keys()) for (let x = Math.max(0, Math.floor(a)); x <= b; x++) {
+    const d = diaEm(s, x);
+    if (d && d <= hojeISO() && !(mesesNivel.get(`${cod}/${d.slice(0, 7)}`) instanceof Map)) out.add(d.slice(0, 7));
+  }
+  return [...out];
+}
+// pontos da temporada na janela: hora em hora; no dia completado (ou ainda sem o mês carregado), o valor do dia ao meio-dia
+function pontosHorarios(t, ys, a, b) {
+  const cod = estado.estacao, vivos = new Map(), out = [];
+  if (t.atual) for (const l of cache[cod].leituras) if (l.nivel != null) {
+    const d = l.t.slice(0, 10);
+    if (!vivos.has(d)) vivos.set(d, []);
+    vivos.get(d).push([+l.t.slice(11, 13) / 24 + +l.t.slice(14, 16) / 1440, l.nivel]);
+  }
+  for (let x = Math.max(0, Math.floor(a) - 1); x <= Math.min(ys.length - 1, Math.ceil(b) + 1); x++) {
+    const d = diaEm(t.s, x), r = t.dias[x];
+    if (!d) continue;
+    const mes = mesesNivel.get(`${cod}/${d.slice(0, 7)}`), salvas = mes instanceof Map ? mes.get(d) : null, vivas = vivos.get(d);
+    const hs = r?.completado ? null : vivas && vivas.length >= (salvas?.length || 0) ? vivas : salvas;
+    if (hs && hs === vivas) { for (const [h, v] of hs) out.push({ x: x + h, y: v / 100 }); }
+    else if (!r) continue;
+    else if (hs) { for (const [h, v] of hs) if (v >= r.nmin - 1 && v <= r.nmax + 1) out.push({ x: x + h, y: v / 100 }); }   // fora do mín–máx do dia = leitura descartada
+    else if (ys[x] != null) out.push({ x: x + .5, y: ys[x], dia: true });
+  }
+  return out;
+}
 let compCache = null;
 function desenharComparar(manterJanela) {
   const { lista, pHoje, len } = temporadas(), met = METRICAS[estado.metrica], ehNivel = estado.metrica.startsWith("n");
@@ -1821,6 +1875,8 @@ function desenharComparar(manterJanela) {
   const series = new Map(lista.map(t => [t.s, valores(t)]));
   const ref = lista.filter(t => !t.atual && !t.parcial);
   const pontos = arr => arr.map((y, x) => ({ x, y }));
+  const f29 = noPeriodo(2) ? posicao("2024-02-29") : null;   // dia que só existe em ano bissexto: não conta como buraco
+  const salto = c => c.p1.raw.x - c.p0.raw.x - (f29 != null && c.p0.raw.x < f29 && c.p1.raw.x >= f29 + 1 ? 1 : 0);
   const datasets = [];
   let faixa = null;
   if (ref.length >= 2) {
@@ -1840,13 +1896,17 @@ function desenharComparar(manterJanela) {
     // a linha passa por cima de até 2 dias sem dado (e do 29/fev, que só existe em ano bissexto); buraco maior fica aberto
     const ys = series.get(t.s), aberto = new Set();
     for (let i = 0, j; i < ys.length; i = j) { for (j = i + 1; j < ys.length && (ys[i] == null) === (ys[j] == null); j++); if (ys[i] == null && j - i > 2) for (let k = i; k <= j; k++) aberto.add(k); }
-    datasets.push({ label: rotulo(t.s), data: pontos(ys), segment: { borderColor: c => aberto.has(c.p1DataIndex) ? "transparent" : undefined }, borderColor: tok(cor), borderWidth: cor === "--s1" ? 2.6 : 2, pointRadius: 0,
+    datasets.push({ label: rotulo(t.s), data: pontos(ys), segment: {
+      borderColor: c => (c.p0.raw.dia || c.p1.raw.dia || compCache.fino ? salto(c) > (c.p0.raw.dia || c.p1.raw.dia ? 3 : .5) : aberto.has(c.p1DataIndex)) ? "transparent" : undefined,
+      borderDash: c => compCache.fino && (c.p0.raw.dia || c.p1.raw.dia || salto(c) > .126) ? [2, 4] : undefined,   // ligação sem leitura (mais de 3 h) ou dia completado
+    }, temporada: t, diario: pontos(ys), ys, borderColor: tok(cor), borderWidth: cor === "--s1" ? 2.6 : 2, pointRadius: 0,
                     order: cor === "--s1" ? 0 : 1, rotuloFinal: rotulo(t.s), spanGaps: true, tension: .2, marcarCursor: true, cor, parcial: t.parcial });
   }
-  compCache = { datasets, faixa, met, lista };
+  compCache = { datasets, faixa, met, lista, len, fino: false };
 
   const op = opcoesBase(), marcos = inicioDosMeses();
-  op.scales.x.min = 0; op.scales.x.max = len - 1;
+  let esperaMeses = 0;
+  op.scales.x.min = 0; op.scales.x.max = len;   // até o fim do último dia
   op.scales.x.afterBuildTicks = ax => {
     const larg = ax.max - ax.min;
     ax.ticks = (larg < 75 ? Array.from({ length: Math.ceil(len / 7) }, (_, i) => ({ value: i * 7 })) : marcos.map(m => ({ value: m.x })))
@@ -1860,15 +1920,27 @@ function desenharComparar(manterJanela) {
   graficos.chuva?.destroy(); graficos.chuva = null;
 
   const atual = lista.find(t => t.atual), base = atual ? series.get(atual.s) : faixa?.md || [];
-  navConfigurar(0, len - 1, pontos(faixa?.md || base), ([a, b]) => {
+  navConfigurar(0, len, pontos(faixa?.md || base), ([a, b]) => {
     ch.options.scales.x.min = a; ch.options.scales.x.max = b;
+    const fino = compCache.fino = estado.metrica === "nmax" && b - a <= MAX_HORARIO;
+    for (const d of datasets) if (d.temporada) { d.data = fino ? pontosHorarios(d.temporada, d.ys, a, b) : d.diario; d.tension = fino ? .15 : .2; }
+      else { d.diario ??= d.data; d.data = fino ? d.diario.map(p => ({ x: p.x + .5, y: p.y })) : d.diario; }   // de perto, o valor do dia fica no meio do dia
+    const agora = new Date();
+    ch.options.plugins.hoje.x = pHoje == null ? null : fino ? pHoje + agora.getHours() / 24 + agora.getMinutes() / 1440 : pHoje;
+    clearTimeout(esperaMeses);
+    if (fino) esperaMeses = setTimeout(async () => {   // espera a janela parar de mexer
+      const falta = mesesFaltando(a, b), cod = estado.estacao;
+      if (!falta.length) return;
+      await Promise.all(falta.map(m => carregarMesNivel(cod, m)));
+      if (graficos.principal === ch && estado.estacao === cod && falta.some(m => mesesNivel.has(`${cod}/${m}`))) definirJanela(...estado.janela);
+    }, 250);
     if (ehNivel || estado.metrica === "vmed") ajustarY(ch, a, b, ehNivel);
     else { ch.options.scales.y.min = 0; ch.options.scales.y.max = undefined; }
     ch.update("none"); atualizarLeitura();
   });
-  if (manterJanela && estado.janela && estado.janela[1] <= len - 1) definirJanela(...estado.janela);
+  if (manterJanela && estado.janela && estado.janela[1] <= len) definirJanela(...estado.janela);
   else if (innerWidth < 700 && pHoje != null && len > 120) definirJanela(pHoje - 75, pHoje + 15);   // celular: abre perto de hoje
-  else definirJanela(0, len - 1);
+  else definirJanela(0, len);
 
   $("#anos").innerHTML = lista.slice().reverse().map(t => {
     const cor = estado.destaques.get(t.s);
@@ -1878,6 +1950,7 @@ function desenharComparar(manterJanela) {
 }
 
 // ================= faixa de leitura (substitui o balão) =================
+const horaDe = x => { const m = Math.floor((x - Math.floor(x)) * 1440); return `${p2(Math.floor(m / 60))}:${p2(m % 60)}`; };
 function atualizarLeitura() {
   if (!graficos.principal) return;
   if (estado.modo === "agora") {
@@ -1913,12 +1986,14 @@ function atualizarLeitura() {
   } else if (compCache) {
     const { datasets, faixa, met } = compCache, [a, b] = estado.janela;
     const pHoje = graficos.principal.options.plugins.hoje.x;
-    const x = Math.round(estado.cursor ?? (pHoje != null && pHoje >= a && pHoje <= b ? pHoje : b));
-    const itens = datasets.filter(d => d.marcarCursor).map(d => ({ d, y: d.data[x]?.y })).filter(i => i.y != null).sort((p, q) => q.y - p.y);
+    const { fino } = compCache, xc = estado.cursor ?? (pHoje != null && pHoje >= a && pHoje <= b ? pHoje : b);
+    const x = Math.min(compCache.len - 1, fino ? Math.floor(xc) : Math.round(xc));   // de perto, o dia vai de x a x + 1
+    const perto = d => { const p = pontoEm(d.data, xc); return p && (p.dia ? Math.floor(p.x) === x : Math.abs(p.x - xc) <= .126) ? p.y : null; };
+    const itens = datasets.filter(d => d.marcarCursor).map(d => ({ d, y: fino && d.temporada ? perto(d) : d.data[x]?.y })).filter(i => i.y != null).sort((p, q) => q.y - p.y);
     // dias completados com a régua vizinha (a régua desta estação estava sem transmitir ou com defeito)
     const comp = compCache.lista.filter(t => estado.destaques.has(t.s) && t.dias[x]?.completado).map(t => rotulo(t.s));
     const nota = comp.length ? ` · <span title="Dia sem leitura confiável nesta régua; completado com a ${estacoes[compCache.lista.find(t => t.dias[x]?.completado).dias[x].completado]?.nome || "régua vizinha"} convertida">${comp.join(", ")}: dia completado com a régua vizinha</span>` : "";
-    $("#leitura").innerHTML = `<time>${nomeDoDia(x)}${x === pHoje && estado.cursor == null ? " · hoje" : ""} — ${met.nome.toLowerCase()}${nota}</time><div class="vals">` +
+    $("#leitura").innerHTML = `<time>${nomeDoDia(x)}${fino ? `, ${horaDe(xc)}` : ""}${pHoje != null && x === Math.floor(pHoje) && estado.cursor == null ? " · hoje" : ""} — ${fino ? "nível na hora (mediana e faixa: máximo do dia)" : met.nome.toLowerCase()}${nota}</time><div class="vals">` +
       itens.map(i => `<span><i style="background:${i.d.borderColor}"></i><b>${fmt(i.y, met.casas)}</b>${i.d.label}${i.d.parcial ? "*" : ""}</span>`).join("") +
       (faixa && estado.mostrarFaixa && faixa.lo[x] != null ? `<span>faixa ${faixa.nome}: <b>${fmt(faixa.lo[x], met.casas)}–${fmt(faixa.hi[x], met.casas)}</b> ${met.un}</span>` : "") + "</div>";
   }

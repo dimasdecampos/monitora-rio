@@ -196,6 +196,8 @@ Os dias em que uma régua esteve com defeito (`defeito` no config: CESP travada 
 originais continuam nos arquivos mensais.
 Exemplo: a Passarela parou de 10/09 a 15/09/2026 e o preenchimento revelou uma cheia
 (~2,55 m em 12/09). O gráfico de "Últimos dias" (ao vivo) não é preenchido.
+"Comparar anos" em nível máximo, com até 45 dias na tela, mostra as leituras de hora em hora (arquivos mensais); dia
+completado aparece pontilhado, com o valor do dia. A mediana e a faixa continuam diárias.
 
 ## Qualidade dos dados (filtros)
 
