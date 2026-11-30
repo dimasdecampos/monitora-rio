@@ -190,7 +190,10 @@ CESP; ANA ← Passarela, CESP; CESP ← Passarela, ANA). A conversão do histór
 de cada buraco, porque o zero das réguas muda com o tempo. Escondendo trechos conhecidos de 5 a 170 dias, o erro
 mediano do nível médio do dia foi de 0,6–2,2 cm (antes 14–15 na conversão Passarela ⇄ ANA) e o do máximo em cheia,
 1,5–6,8 cm (1 em 10 cheias pode errar 6 a 32 cm). A CESP não entra em mar/2024 e jan–mar/2025 (defeito: mais de
-25 cm de diferença em quase todos os dias) nem antes de 2018. A CESP ficou sem dado nenhum em set/2017.
+25 cm de diferença em 12 a 31 dias de cada mês) nem antes de 2018. A CESP ficou sem dado nenhum em set/2017.
+Os dias em que uma régua esteve com defeito (`defeito` no config: CESP travada ou deslocada de 18/03 a 01/04/2024, de
+10/01 a 04/02/2025 e de 11/02 a 01/04/2025) entram como sem leitura e são completados do mesmo jeito; os valores
+originais continuam nos arquivos mensais.
 Exemplo: a Passarela parou de 10/09 a 15/09/2026 e o preenchimento revelou uma cheia
 (~2,55 m em 12/09). O gráfico de "Últimos dias" (ao vivo) não é preenchido.
 

@@ -140,6 +140,13 @@ def sem_picos_falsos(linhas, salto=100):
     return [l for l in linhas if l[0] not in ruins]
 
 
+def sem_defeito(linhas, est):
+    """Tira o nível dos dias em que a régua esteve com defeito (config: "defeito" = [[de, até], …]); a chuva fica.
+    O dado original continua nos arquivos mensais."""
+    ruim = est.get("defeito") or ()
+    return [[r[0], None, None, None, None, None, r[6], 0] if any(a <= r[0] <= b for a, b in ruim) else r for r in linhas]
+
+
 def conversores(comum_, falta):
     """Para cada dia de `falta`, a função que converte o nível da outra régua para esta.
     comum_ = {dia: (linha da outra, linha desta)} nos dias em que as duas transmitiram.
@@ -182,15 +189,16 @@ def gerar_diario(bacia, codigo):
     """Resume os arquivos mensais em um arquivo diário e completa os dias sem leitura
     com uma régua vizinha convertida (config: "preencher_com")."""
     PASTA = comum.pasta(bacia) / "historico"
-    saida = resumo_diario(PASTA / codigo)
-    est = comum.estacoes(comum.config(bacia)).get(codigo, {})
+    estacoes = comum.estacoes(comum.config(bacia))
+    est = estacoes.get(codigo, {})
+    saida = sem_defeito(resumo_diario(PASTA / codigo), est)
     fontes = {}   # dia completado -> régua de onde veio
     proprios = {r[0]: r for r in saida}
     por_dia = dict(proprios)
     for pc in est.get("preencher_com") or []:     # em ordem de preferência
         if not (PASTA / pc["codigo"]).exists(): continue
         ruim = tuple(pc.get("ignorar") or ())     # meses (AAAA-MM) em que a outra régua esteve com defeito
-        outra = {r[0]: r for r in resumo_diario(PASTA / pc["codigo"]) if r[7] >= 6 and r[2] is not None and r[0][:7] not in ruim}
+        outra = {r[0]: r for r in sem_defeito(resumo_diario(PASTA / pc["codigo"]), estacoes.get(pc["codigo"], {})) if r[7] >= 6 and r[2] is not None and r[0][:7] not in ruim}
         falta = sorted(d for d in outra if d >= pc.get("desde", "") and d not in fontes and (d not in proprios or proprios[d][7] < 6))
         if not falta: continue
         comum_ = {d: (outra[d], proprios[d]) for d in outra if d in proprios and proprios[d][7] >= 6 and proprios[d][2] is not None}
