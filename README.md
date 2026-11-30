@@ -408,6 +408,22 @@ do Ribeira, que é quem segura as últimas horas.
   8,7–9,7 cm; nas cheias menores piora (6 h: 9,2 → 10,5; 12 h: 17,9 → 18,6–21,0). Em 27/11 só valeria até as
   18h, sem cobrir o topo. Não adotado.
 
+**Faixa com o rio alto (desde 30/11/2026, `scripts/modelo_cheias/faixa_alto.py`).** Com a Passarela em 2,72 m ou
+mais, a faixa vem dos erros de modelos que não viram o mês previsto, só de horas com o rio alto (cada mês pesa
+igual). A curva não muda. Teste em que nem a curva nem a faixa veem o mês avaliado (7 meses, dez/2024 a nov/2026):
+
+| Prazo | Acerto antes | Acerto agora | Largura antes → agora | Agora, só nov/2026 |
+|---|---|---|---|---|
+| 3 h | 66% | 79% | 8 → 14 cm | 60% |
+| 6 h | 57% | 80% | 16 → 29 cm | 54% |
+| 12 h | 61% | 80% | 29 → 47 cm | 48% |
+| 24 h | 52% | 82% | 70 → 133 cm | 54% |
+| 48 h | 47% | 79% | 97 → 222 cm | 8% |
+
+O limite de 2,72 m (emergência) foi escolhido entre 2,32, 2,72 e 3,12 m com esses mesmos meses. Numa cheia como
+a de nov/2026 a faixa ainda acerta só cerca de metade das vezes (quase nada em 48 h): ela não corrige a curva.
+Depois de `rio_acima.py --gravar` é preciso rodar `faixa_alto.py --gravar` de novo.
+
 **Depois de 7 dias** o gráfico não prevê: previsão de chuva para semanas ou meses não é
 confiável o bastante. O gráfico vai só até o fim da previsão.
 

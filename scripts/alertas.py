@@ -238,7 +238,9 @@ def trajetoria(modelo, serie, ctx, agora=None):
             v = variaveis_rio_acima(e, r24, S(i + 1, i + h + 1) * f)
             p = sum(w * x for w, x in zip(pz["pesos"], v))
             q = next(fx for fx in pz["faixas"]["agitado" if agit else "calmo"] if p <= fx["ate"])["q"]
-            novos.append([h, max(piso, y0 + (p + q[1]) / 100), max(piso, y0 + (p + q[3]) / 100), y0 + (p + q[5]) / 100])
+            # rio alto: faixa própria (scripts/modelo_cheias/faixa_alto.py)
+            qf = pz["faixas"]["alto"][0]["q"] if e["p"][0] >= ra.get("alto_cm", 1e9) and "alto" in pz["faixas"] else q
+            novos.append([h, max(piso, y0 + (p + qf[1]) / 100), max(piso, y0 + (p + q[3]) / 100), y0 + (p + qf[5]) / 100])
         out = [list(x) for x in novos]
         if novos and novos[-1][0] in hs:
             fim = novos[-1]; j24 = hs.index(fim[0]); velho = list(zip(lo, md, hi))

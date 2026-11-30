@@ -1529,7 +1529,8 @@ function linhaPrevista(ultimo, cod = estado.estacao) {
       const v = variaveisRioAcima(e, r24, soma(i + 1, i + pz.h + 1) * f);
       const p = pz.pesos.reduce((s, w, j) => s + w * v[j], 0);
       const q = pz.faixas[agit ? "agitado" : "calmo"].find(fx => p <= fx.ate).q;
-      novos.push({ h: pz.h, x: ultimo.x + pz.h * 36e5, lo: Math.max(piso, ultimo.y + k * (p + q[1]) / 100), md: Math.max(piso, ultimo.y + k * (p + q[3]) / 100), hi: ultimo.y + k * (p + q[5]) / 100 });
+      const qf = e.p[0] >= ra.alto_cm && pz.faixas.alto ? pz.faixas.alto[0].q : q;   // rio alto: faixa própria (scripts/modelo_cheias/faixa_alto.py)
+      novos.push({ h: pz.h, x: ultimo.x + pz.h * 36e5, lo: Math.max(piso, ultimo.y + k * (p + qf[1]) / 100), md: Math.max(piso, ultimo.y + k * (p + q[3]) / 100), hi: ultimo.y + k * (p + qf[5]) / 100 });
     }
     const fimNovo = novos.at(-1), j24 = hs.indexOf(fimNovo?.h);
     const pts = [{ x: ultimo.x, lo: ultimo.y, md: ultimo.y, hi: ultimo.y }, ...novos];
