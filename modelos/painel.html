@@ -2284,7 +2284,7 @@ function renderizarPrevisao(ref) {
         ? `O rio deve <strong>ficar perto do nível atual</strong> (${naRegua(H0)} m)`
         : `Pico mais provável: <strong>${naRegua(H0 + g50)} m</strong>`) + (g10 > g50 + 5 ? `; num cenário de mais chuva, pode chegar a <strong>${naRegua(H0 + g10)} m</strong>` : "") + "."}
       ${gatilho ? `<br>🌊 <strong>${apelido(gatilho.cod)} subiu ${fmt(gatilho.sobe, 0)} cm em ${gatilho.horas} h</strong>${estacoes[gatilho.cod]?.rio_acima?.horas_ate_cidade ? `: essa água chega à cidade em cerca de ${estacoes[gatilho.cod].rio_acima.horas_ate_cidade} h` : ""}. Subidas assim vieram antes de todas as cheias de ${config.previsao.gatilho.teste?.periodo || "2024–2026"}, mesmo quando a chance pela chuva era baixa.` : ""}
-      ${ref.semCascata ? `<span class="aviso-atraso">Previsão menos precisa: ${ref.semCascata.length ? `sem leitura recente de ${ref.semCascata.map(apelido).join(" e ")}` : "faltam leituras das réguas rio acima"}.</span>` : ""}
+      ${ref.semCascata ? `<br><span class="aviso-atraso">Previsão menos precisa: ${ref.semCascata.length ? `sem leitura recente de ${ref.semCascata.map(c => apelido(c)).join(", ").replace(/, ([^,]*)$/, " e $1")}` : "faltam leituras das réguas rio acima"}.</span>` : ""}
       ${idade > 3 ? `<span class="aviso-atraso">Atenção: a última leitura do rio é de ${ha(idade)}.</span>` : ""}</p>
     <div>
       <div class="rot" style="margin-bottom:8px">Chuva na bacia por dia (mm)</div>
