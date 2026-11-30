@@ -179,11 +179,18 @@ Outras regras de classificação:
 
 As réguas da Passarela, da ANA e da CESP medem o mesmo trecho do rio com zeros diferentes:
 
-- **ANA ≈ 123,4 + 1,017 × Passarela** (cm), erro típico de 3 a 7 cm (conferido em 2026).
-- **CESP ≈ 95 + 1,09 × Passarela** (cm), com dados de 2026 (antes disso a relação varia).
+- **ANA ≈ 123,4 + 1,017 × Passarela** (cm): usada ao vivo e nas cotas. Segue bem as cheias, mas no dia a dia erra
+  ~14 cm (conferido em nov/2026 com 2018–2026).
+- **CESP ≈ 95 + 1,09 × Passarela** (cm): também só para o ao vivo; erra ~9 cm no dia a dia.
 
-Quando uma régua da cidade fica sem transmitir, **os dias que faltam no histórico são
-completados com a outra convertida** (Passarela ⇄ ANA) e marcados como "completados".
+Quando uma régua da cidade fica sem transmitir, **os dias que faltam no histórico são completados com outra
+convertida** e marcados como "completados" (`config.json` → `preencher_com`, em ordem de preferência: Passarela ← ANA,
+CESP; ANA ← Passarela, CESP; CESP ← Passarela, ANA). A conversão do histórico (`coletar.conversores`) é uma curva
+(mediana por faixa de nível, nos dias em que as duas transmitiram) mais o desvio mediano dos 60 dias antes e depois
+de cada buraco, porque o zero das réguas muda com o tempo. Escondendo trechos conhecidos de 5 a 170 dias, o erro
+mediano do nível médio do dia foi de 0,6–2,2 cm (antes 14–15 na conversão Passarela ⇄ ANA) e o do máximo em cheia,
+1,5–6,8 cm (1 em 10 cheias pode errar 6 a 32 cm). A CESP não entra em mar/2024 e jan–mar/2025 (defeito: mais de
+25 cm de diferença em quase todos os dias) nem antes de 2018. A CESP ficou sem dado nenhum em set/2017.
 Exemplo: a Passarela parou de 10/09 a 15/09/2026 e o preenchimento revelou uma cheia
 (~2,55 m em 12/09). O gráfico de "Últimos dias" (ao vivo) não é preenchido.
 

@@ -140,28 +140,71 @@ def sem_picos_falsos(linhas, salto=100):
     return [l for l in linhas if l[0] not in ruins]
 
 
+def conversores(comum_, falta):
+    """Para cada dia de `falta`, a função que converte o nível da outra régua para esta.
+    comum_ = {dia: (linha da outra, linha desta)} nos dias em que as duas transmitiram.
+    Curva: mediana por faixa de nível (médias e máximos do dia), que segue as cheias melhor que uma reta; em cada
+    buraco, soma o desvio mediano dos 60 dias antes e depois (o zero das réguas muda com o tempo). Sem 200 dias
+    em comum, não converte."""
+    if len(comum_) < 200: return {}
+    from bisect import bisect_right
+    from statistics import median
+    pts = sorted((o[k], d[k]) for o, d in comum_.values() for k in (2, 3))
+    X, Y, i = [], [], 0
+    while i < len(pts):      # faixas de 10 cm ou mais, com 15 pontos ou mais
+        j = i
+        while j < len(pts) and (j - i < 15 or pts[j][0] - pts[i][0] < 10): j += 1
+        if len(pts) - j < 15: j = len(pts)
+        X.append(median(p[0] for p in pts[i:j])); Y.append(max([median(p[1] for p in pts[i:j])] + Y[-1:])); i = j
+    if len(X) < 5: return {}
+    incl = lambda a, b: min(max((Y[b] - Y[a]) / (X[b] - X[a]), .8), 1.25)
+    ini, fim = incl(0, min(5, len(X) - 1)), incl(-4, -1)
+    def curva(v):
+        if v <= X[0]: return Y[0] + ini * (v - X[0])
+        if v >= X[-1]: return Y[-1] + fim * (v - X[-1])
+        k = bisect_right(X, v); return Y[k - 1] + (Y[k] - Y[k - 1]) * (v - X[k - 1]) / (X[k] - X[k - 1])
+    desvios = {date.fromisoformat(d): b[2] - curva(a[2]) for d, (a, b) in comum_.items()}
+    blocos = []
+    for d in falta:          # dias seguidos no mesmo buraco
+        x = date.fromisoformat(d)
+        if blocos and (x - date.fromisoformat(blocos[-1][-1])).days <= 1: blocos[-1].append(d)
+        else: blocos.append([d])
+    saida = {}
+    for b in blocos:
+        a, z = date.fromisoformat(b[0]) - timedelta(days=60), date.fromisoformat(b[-1]) + timedelta(days=60)
+        perto = [v for x, v in desvios.items() if a <= x <= z]
+        aj = median(perto) if len(perto) >= 10 else 0
+        for d in b: saida[d] = lambda v, aj=aj: curva(v) + aj
+    return saida
+
+
 def gerar_diario(bacia, codigo):
     """Resume os arquivos mensais em um arquivo diário e completa os dias sem leitura
     com uma régua vizinha convertida (config: "preencher_com")."""
     PASTA = comum.pasta(bacia) / "historico"
     saida = resumo_diario(PASTA / codigo)
     est = comum.estacoes(comum.config(bacia)).get(codigo, {})
-    preenchidos = []
-    if est.get("preencher_com") and (PASTA / est["preencher_com"]["codigo"]).exists():
-        pc = est["preencher_com"]; conv = lambda x: None if x is None else round(pc["a"] + pc["b"] * x, 1)
-        por_dia = {r[0]: r for r in saida}
-        for r in resumo_diario(PASTA / pc["codigo"]):
-            atual = por_dia.get(r[0])
-            if atual is None or atual[7] < 6:          # dia sem leitura (ou quase) nesta régua
-                if r[7] < 6: continue
-                por_dia[r[0]] = [r[0], conv(r[1]), conv(r[2]), conv(r[3]), None, None, atual[6] if atual else None, r[7]]
-                preenchidos.append(r[0])
-        saida = [por_dia[d] for d in sorted(por_dia)]
+    fontes = {}   # dia completado -> régua de onde veio
+    proprios = {r[0]: r for r in saida}
+    por_dia = dict(proprios)
+    for pc in est.get("preencher_com") or []:     # em ordem de preferência
+        if not (PASTA / pc["codigo"]).exists(): continue
+        ruim = tuple(pc.get("ignorar") or ())     # meses (AAAA-MM) em que a outra régua esteve com defeito
+        outra = {r[0]: r for r in resumo_diario(PASTA / pc["codigo"]) if r[7] >= 6 and r[2] is not None and r[0][:7] not in ruim}
+        falta = sorted(d for d in outra if d >= pc.get("desde", "") and d not in fontes and (d not in proprios or proprios[d][7] < 6))
+        if not falta: continue
+        comum_ = {d: (outra[d], proprios[d]) for d in outra if d in proprios and proprios[d][7] >= 6 and proprios[d][2] is not None}
+        for d, f in conversores(comum_, falta).items():
+            r, atual = outra[d], proprios.get(d)
+            por_dia[d] = [d, *(round(f(x), 1) for x in r[1:4]), None, None, atual[6] if atual else None, r[7]]
+            fontes[d] = pc["codigo"]
+    saida = [por_dia[d] for d in sorted(por_dia)]
+    preenchidos = sorted(fontes)
     (PASTA / codigo / "diario.json").write_text(
         json.dumps({
             "estacao": codigo,
             "campos": ["dia", "nivel_min", "nivel_med", "nivel_max", "vazao_med", "vazao_max", "chuva", "leituras"],
-            "preenchidos": {"com": est.get("preencher_com", {}).get("codigo"), "dias": preenchidos} if preenchidos else None,
+            "preenchidos": {"com": fontes[preenchidos[0]], "dias": preenchidos, "fontes": fontes} if preenchidos else None,
             "dados": saida,
         }, separators=(",", ":")),
         encoding="utf-8",

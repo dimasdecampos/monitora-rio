@@ -912,7 +912,7 @@ async function buscarDiario(cod) {
   if (!r.ok) return [];
   const j = await r.json(), comp = new Set(j.preenchidos?.dias || []);
   // dias sem leitura nesta régua vêm completados com a régua vizinha convertida (marcados em "completado")
-  return j.dados.map(([d, nmin, nmed, nmax, vmed, vmax, chuva, n]) => ({ d, nmin, nmed, nmax, vmed, vmax, chuva, n, completado: comp.has(d) ? j.preenchidos.com : null }));
+  return j.dados.map(([d, nmin, nmed, nmax, vmed, vmax, chuva, n]) => ({ d, nmin, nmed, nmax, vmed, vmax, chuva, n, completado: comp.has(d) ? j.preenchidos.fontes?.[d] || j.preenchidos.com : null }));
 }
 // junta o diário salvo com os dias recentes vindos ao vivo
 function diarioCompleto(c) {
@@ -1821,8 +1821,11 @@ function desenharComparar(manterJanela) {
   for (const t of lista) {
     const cor = estado.destaques.get(t.s);
     if (!cor) continue;
-    datasets.push({ label: rotulo(t.s), data: pontos(series.get(t.s)), borderColor: tok(cor), borderWidth: cor === "--s1" ? 2.6 : 2, pointRadius: 0,
-                    order: cor === "--s1" ? 0 : 1, rotuloFinal: rotulo(t.s), spanGaps: 3, tension: .2, marcarCursor: true, cor, parcial: t.parcial });
+    // a linha passa por cima de até 2 dias sem dado (e do 29/fev, que só existe em ano bissexto); buraco maior fica aberto
+    const ys = series.get(t.s), aberto = new Set();
+    for (let i = 0, j; i < ys.length; i = j) { for (j = i + 1; j < ys.length && (ys[i] == null) === (ys[j] == null); j++); if (ys[i] == null && j - i > 2) for (let k = i; k <= j; k++) aberto.add(k); }
+    datasets.push({ label: rotulo(t.s), data: pontos(ys), segment: { borderColor: c => aberto.has(c.p1DataIndex) ? "transparent" : undefined }, borderColor: tok(cor), borderWidth: cor === "--s1" ? 2.6 : 2, pointRadius: 0,
+                    order: cor === "--s1" ? 0 : 1, rotuloFinal: rotulo(t.s), spanGaps: true, tension: .2, marcarCursor: true, cor, parcial: t.parcial });
   }
   compCache = { datasets, faixa, met, lista };
 

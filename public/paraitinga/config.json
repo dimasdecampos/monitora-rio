@@ -105,12 +105,10 @@
               "texto": "08/02/2022 — água na Praça da Matriz (≈ 6,52 m na régua da ANA)"
             }
           ],
-          "preencher_com": {
-            "codigo": "58040000",
-            "a": -121.34,
-            "b": 0.9833,
-            "_obs": "dias sem leitura completados com a régua da ANA: Passarela = a + b × ANA"
-          },
+          "preencher_com": [
+            { "codigo": "58040000" },
+            { "codigo": "58041000", "desde": "2018-01-01", "ignorar": ["2024-03", "2025-01", "2025-02", "2025-03"] }
+          ],
           "curto": "Passarela"
         },
         {
@@ -143,16 +141,18 @@
               "texto": "08/02/2022 — água na Praça da Matriz"
             }
           ],
-          "preencher_com": {
-            "codigo": "sp664",
-            "a": 123.4,
-            "b": 1.017,
-            "_obs": "dias sem leitura completados com a Passarela: ANA = a + b × Passarela"
-          },
+          "preencher_com": [
+            { "codigo": "sp664" },
+            { "codigo": "58041000", "desde": "2018-01-01", "ignorar": ["2024-03", "2025-01", "2025-02", "2025-03"] }
+          ],
           "curto": "régua da ANA"
         },
         {
           "codigo": "58041000",
+          "preencher_com": [
+            { "codigo": "sp664" },
+            { "codigo": "58040000" }
+          ],
           "fonte": "ana",
           "nome": "São Luiz do Paraitinga — régua da CESP",
           "operadora": "CESP",
