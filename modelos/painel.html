@@ -1331,6 +1331,18 @@ function seriesChuva(ls, porDia) {
   }
   return [...mapa].map(([k, y]) => ({ x: new Date(k).getTime(), y })).sort((a, b) => a.x - b.x);
 }
+// marcas do eixo do tempo em horas cheias (dias: à meia-noite), no passo que couber na tela
+function marcasTempo(ax) {
+  const larg = (ax.max - ax.min) / 36e5, lim = ax.options.ticks.maxTicksLimit || 9;
+  const passo = [1, 2, 3, 4, 6, 8, 12, 24, 48, 72, 96, 120, 168, 336].find(p => larg / p <= lim && (larg <= 96 || p >= 24)) || 720;
+  const folga = (ax.max - ax.min) * Math.min(.1, 24 / Math.max(1, ax.chart.width - LARGURA_Y));   // rótulo inteiro dentro do gráfico
+  const ticks = [], d = new Date(ax.min);
+  d.setHours(0, 0, 0, 0);
+  // passos de vários dias contam sempre do mesmo dia, para as marcas não andarem ao arrastar
+  if (passo > 24) d.setDate(d.getDate() - Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5) % (passo / 24));
+  while (+d <= ax.max) { if (+d >= ax.min + folga && +d <= ax.max - folga) ticks.push({ value: +d }); if (passo >= 24) d.setDate(d.getDate() + passo / 24); else d.setHours(d.getHours() + passo); }
+  ax.ticks = ticks;
+}
 function formatoTempo(v, larguraDias) {
   const d = new Date(v);
   if (larguraDias <= 1.5) return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -1638,6 +1650,7 @@ function desenharAgora(manterJanela) {
 
   const op = opcoesBase();
   op.scales.x.min = min; op.scales.x.max = max;
+  op.scales.x.afterBuildTicks = marcasTempo; op.scales.x.ticks.align = "center";
   op.scales.x.ticks.callback = function (v) { return formatoTempo(v, (this.max - this.min) / 864e5); };
   op.scales.y.ticks.callback = v => fmt(v, 1);
   op.plugins.cotas = { ativo: true };
@@ -1645,7 +1658,9 @@ function desenharAgora(manterJanela) {
   const grad = ctx => { const { ctx: g, chartArea: a } = ctx.chart; if (!a) return null; const gr = g.createLinearGradient(0, a.top, 0, a.bottom);
     gr.addColorStop(0, tok("--s1") + "40"); gr.addColorStop(1, tok("--s1") + "00"); return gr; };
   const ds = [
-    { label: "Nível", data: nivel, borderColor: tok("--s1"), backgroundColor: grad, fill: "start", borderWidth: 2, pointRadius: 0, tension: .15, marcarCursor: true, spanGaps: 3 * 36e5, order: 0 },
+    { label: "Nível", data: nivel, borderColor: tok("--s1"), backgroundColor: grad, fill: "start", borderWidth: 2, pointRadius: 0, tension: .15, marcarCursor: true, order: 0,
+      // mais de 3 h sem leitura: liga com pontilhado; mais de 12 h: deixa aberto
+      spanGaps: 12 * 36e5, segment: { borderDash: c => c.p1.parsed.x - c.p0.parsed.x > 3 * 36e5 ? [2, 4] : undefined } },
   ];
   if (tipica.length) {
     ds.push({ label: "típico mín", tipo: "tip-lo", data: tipica.map(p => ({ x: p.x, y: p.lo })), borderWidth: 0, pointRadius: 0, fill: false, order: 9, foraDaEscala: true });
@@ -1682,6 +1697,7 @@ function desenharAgora(manterJanela) {
     opc.layout.padding.top = 14;
     opc.layout.padding.right = principal.width - principal.chartArea.right;   // mesma borda direita do gráfico de nível
     opc.scales.x.min = min; opc.scales.x.max = max;
+    opc.scales.x.afterBuildTicks = marcasTempo;
     opc.scales.x.ticks.display = false; opc.scales.x.grid.display = false;
     opc.scales.x.offset = false;   // barras não podem deslocar o eixo: ele precisa casar com o do nível
     opc.scales.y.beginAtZero = true; opc.scales.y.suggestedMax = 2; opc.scales.y.ticks.maxTicksLimit = 3;
