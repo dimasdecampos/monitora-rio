@@ -1315,6 +1315,8 @@ function ajustarY(chart, a, b, incluirCotas) {
     // perto ou acima da maior cota: mostra a próxima faixa da cidade (referência depois do transbordamento)
     const topo = (cotasDe()[0]?.cm ?? Infinity) / 100, prox = faixasCidade().find(f => f.cm / 100 > hi);
     if (prox && hi > topo - .3) hi = prox.cm / 100;
+    // altura mínima de 1 m no nível: com o rio calmo, 1 cm de leitura não vira degrau grande (serrilhado)
+    if (hi - lo < 1) { lo = Math.max(0, (lo + hi - 1) / 2); hi = lo + 1; }
   }
   const folga = Math.max(.1, (hi - lo) * .12);
   chart.options.scales.y.min = Math.max(0, Math.floor((lo - folga) * 10) / 10);
