@@ -424,6 +424,24 @@ O limite de 2,72 m (emergência) foi escolhido entre 2,32, 2,72 e 3,12 m com ess
 a de nov/2026 a faixa ainda acerta só cerca de metade das vezes (quase nada em 48 h): ela não corrige a curva.
 Depois de `rio_acima.py --gravar` é preciso rodar `faixa_alto.py --gravar` de novo.
 
+**Cascata com o rio alto (`scripts/modelo_cheias/cascata.py`; teste em `testar_cascata.py`).** Com a Passarela acima
+de 2,32 m (peso cresce até 2,72 m), a linha é misturada com uma conta hora a hora na ordem em que a água desce:
+Barro Vermelho (4 h) e Rio Jacuí (10 h) movem a Estrada do Ribeira, e ela (4 h) move a Passarela. 50% de cada até
+12 h, só a linha a partir de 24 h. Sem leitura de alguma dessas réguas, vale só a linha. Erro médio (cm), cada mês
+de 2026 fora do treino:
+
+| | 3 h | 6 h | 12 h | 18 h |
+|---|---|---|---|---|
+| Horas com 2,72 m ou mais (240) | 4,2 → 2,7 | 8,6 → 5,5 | 14,5 → 12,8 | 26,7 → 25,4 |
+| Topo das cheias | 3,5 → 2,3 | 7,5 → 4,6 | 14,4 → 10,7 | 23,7 → 21,8 |
+| Cheia de nov/2026 | 6,8 → 4,8 | 13,3 → 9,4 | 22,1 → 20,1 | 35,0 → 33,2 |
+| De 2,32 a 2,72 m | 2,6 → 2,5 | 5,5 → 5,0 | 11,3 → 10,9 | 19,9 → 19,7 |
+
+Piora a descida em 12 h (12,2 → 13,0) e out/26 em 12 h (12,9 → 13,9); pôr a chuva prevista na cascata não resolveu
+as 24 h. A faixa de rio alto continua a mesma, em volta da curva nova. São só 2 cheias grandes com a Estrada do
+Ribeira (dados desde jan/2026), e as escolhas usaram essas mesmas cheias. Depois de `rio_acima.py --gravar`, rode
+`faixa_alto.py --gravar` e `cascata.py --gravar`.
+
 **Depois de 7 dias** o gráfico não prevê: previsão de chuva para semanas ou meses não é
 confiável o bastante. O gráfico vai só até o fim da previsão.
 
@@ -468,7 +486,7 @@ ou desliga a região.
   *Receber avisos*, no menu ☰, para o gráfico aparecer mais cedo). O celular se inscreve na bacia
   (tabela `monitora_push` no Supabase, projeto estoura; SQL em `scripts/supabase/monitora_push.sql`)
   e o robô manda a notificação mesmo com o app fechado. Precisa dos segredos `VAPID_PRIVATE_KEY`
-  e `MONITORA_PUSH_TOKEN` no GitHub. Sem suporte a push (ex.: iPhone sem o app instalado), o
+  e `MONITORA_PUSH_TOKEN` no GitHub (opcional: `VAPID_CONTATO`, `mailto:` de contato; sem ele vai o endereço do site). Sem suporte a push (ex.: iPhone sem o app instalado), o
   painel avisa enquanto estiver aberto. Para desligar, use o rodapé (ou, no celular, o sininho).
   Uma vez por dia o robô faz uma consulta leve ao Supabase, para o projeto não ser pausado por falta de uso.
 - **Robô de avisos:** `scripts/alertas.py` roda a cada ~10 min (`.github/workflows/alertas.yml`)

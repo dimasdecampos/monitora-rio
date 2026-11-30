@@ -49,6 +49,7 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_CONTATO: ${{ secrets.VAPID_CONTATO }}
           MONITORA_PUSH_TOKEN: ${{ secrets.MONITORA_PUSH_TOKEN }}
           TESTE: ${{ inputs.teste && '1' || '0' }}
         run: python scripts/alertas.py

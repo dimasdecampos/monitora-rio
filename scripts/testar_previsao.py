@@ -28,7 +28,7 @@ def conferir_linha(bacia, P, modelo):
     """Confere a linha de previsão (linhaPrevista no painel × alertas.trajetoria no robô), que o robô
     grava no Supabase para comparar depois com o que o rio fez. Devolve quantos problemas achou."""
     if not modelo["passarela"].get("trajetoria"): return 0
-    rnd = random.Random(2); casos = []
+    rnd = random.Random(2); casos = []; usam = 0
     for k in range(40):
         t1 = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc) + timedelta(hours=rnd.randint(0, 24 * 300), minutes=rnd.choice([0, 10, 20, 30, 40, 50]))
         h_ini = (t1.astimezone(alertas.BRT).replace(minute=0) - timedelta(days=31)).replace(tzinfo=None)
@@ -46,8 +46,13 @@ def conferir_linha(bacia, P, modelo):
                   "b": {h: b0 - rnd.uniform(-15, 40) * h / 3 for h in (3, 6, 12)} | {0: b0},
                   "c": {h: c0 - rnd.uniform(-20, 30) * h / 6 for h in (6, 12)} | {0: c0}}
             ctx["ra"] = ra
+        ca = None
+        if ra and modelo["passarela"]["rio_acima"].get("cascata") and k % 5:   # sem essas réguas, só a linha rio acima
+            ca = {x: [v0 - rnd.uniform(-12, 30) * h / 3 for h in range(n + 1)] for x, v0, n in
+                  (("P", p0, 3), ("E", rnd.uniform(150, 520), 6), ("B", b0, 6), ("J", rnd.uniform(140, 420), 12))}
+            ctx["ca"] = ca; usam += p0 > modelo["passarela"]["rio_acima"]["cascata"]["nivel_cm"][0]
         py = alertas.trajetoria(modelo, serie, ctx, agora)
-        casos.append(dict(tempo=tempo, media=media, ref={"H0": serie[-1][1], "t": t1.timestamp() * 1000, **({"dc6": dc6} if "B" in versao else {}), **({"ra": ra} if ra else {})},
+        casos.append(dict(tempo=tempo, media=media, ref={"H0": serie[-1][1], "t": t1.timestamp() * 1000, **({"dc6": dc6} if "B" in versao else {}), **({"ra": ra} if ra else {}), **({"ca": ca} if ca else {})},
                           leituras=[{"t": t.isoformat(), "nivel": v} for t, v in serie], agora=agora.timestamp() * 1000,
                           py=[list(p) for p in py] if py else None))
     js = f"""const pad = n => String(n).padStart(2, "0");
@@ -75,7 +80,7 @@ console.log(JSON.stringify(casos.map(c => {{
             if d > 1e-9:
                 if probs < 5: print(f"{bacia}: linha diferente em {a[0]} h: painel {a[1:]}, robô {b[1:]}")
                 probs += 1; break
-    print(f"{bacia}: linha de previsão, {len(casos)} casos, maior diferença painel × robô {pior:.1e} m")
+    print(f"{bacia}: linha de previsão, {len(casos)} casos ({usam} com a cascata), maior diferença painel × robô {pior:.1e} m")
     return probs
 
 
@@ -92,16 +97,17 @@ def conferir_entradas():
             return [x for x in ls if rnd.random() > rnd.choice([0, 0, .3, .8])]
         s = [serie() for _ in range(3)]
         py = alertas.entradas_rio_acima(*s, agora)
-        casos.append(dict(agora=agora.timestamp() * 1000, s=[[{"t": t.isoformat(), "nivel": v} for t, v in x] for x in s],
-                          py=json.loads(json.dumps(py)) if py else None))
+        s4 = s + [serie()]; py4 = alertas.entradas_cascata(*s4, agora)
+        casos.append(dict(agora=agora.timestamp() * 1000, s=[[{"t": t.isoformat(), "nivel": v} for t, v in x] for x in s4],
+                          py=json.loads(json.dumps([py, py4]))))
     js = f"""const comNivel = ls => ls.filter(l => l.nivel != null), ms = l => new Date(l.t).getTime();
 {html[html.index("function valorAntes"):html.index("function linhaPrevista")]}
 const casos = {json.dumps([{k: v for k, v in c.items() if k != "py"} for c in casos])};
-console.log(JSON.stringify(casos.map(c => {{ Date.now = () => c.agora; return entradasRioAcima(...c.s); }})));"""
+console.log(JSON.stringify(casos.map(c => {{ Date.now = () => c.agora; return [entradasRioAcima(...c.s.slice(0, 3)), entradasCascata(...c.s)]; }})));"""
     r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, encoding="utf-8", env={**os.environ})
     if r.returncode: print(f"erro ao rodar entradasRioAcima no Node:\n{r.stderr}"); return 1
     probs = sum(1 for c, pj in zip(casos, json.loads(r.stdout)) if pj != c["py"])
-    print(f"entradas da linha rio acima: {len(casos)} casos ({sum(c['py'] is not None for c in casos)} completos), {probs} diferença(s) painel × robô")
+    print(f"entradas da linha rio acima: {len(casos)} casos ({sum(c['py'][0] is not None for c in casos)} completos, {sum(c['py'][1] is not None for c in casos)} da cascata), {probs} diferença(s) painel × robô")
     return probs
 
 

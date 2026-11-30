@@ -13,7 +13,7 @@ a partir de que nível quer ser avisado (o ntfy, o Telegram e o WhatsApp recebem
 
 Variáveis de ambiente:
   NTFY_TOPIC                      prefixo dos tópicos do app ntfy: cada bacia avisa em <NTFY_TOPIC>-<bacia>
-  VAPID_PRIVATE_KEY, MONITORA_PUSH_TOKEN
+  VAPID_PRIVATE_KEY, MONITORA_PUSH_TOKEN, VAPID_CONTATO (opcional)
                                   notificação no app/painel (Web Push): chave VAPID (PEM) e senha do robô no Supabase
   TELEGRAM_TOKEN                  bot do Telegram; o canal de cada bacia fica em config.json → avisos.telegram_chat
   CALLMEBOT_PHONE, CALLMEBOT_KEY  WhatsApp pessoal via CallMeBot (número com DDI, ex. +5512999999999)
@@ -200,6 +200,32 @@ def entradas_rio_acima(pas, barro, cunha, agora=None):
     return e
 
 
+def entradas_cascata(pas, est, barro, jacui, agora=None):
+    """Entradas da cascata (níveis de hora em hora), ou None se faltar leitura — igual a entradasCascata no painel."""
+    agora = agora or datetime.now(timezone.utc); c = {}
+    for k, s_, n in (("P", pas, 3), ("E", est, 6), ("B", barro, 6), ("J", jacui, 12)):
+        if not s_ or agora - s_[-1][0] > timedelta(hours=2): return None
+        c[k] = [valor_antes(s_, h) for h in range(n + 1)]
+        if any(v is None for v in c[k]): return None
+    return c
+
+
+def cascata_rio_acima(m, ca):
+    """Variação prevista da Passarela (cm) em 1..24 h pela cascata Barro e Jacuí -> Estrada do Ribeira -> Passarela
+    (scripts/modelo_cheias/cascata.py) — igual a cascataRioAcima no painel."""
+    H = m["some_em_h"]; s = {k: [v / 100 for v in reversed(ca[k])] for k in "PEBJ"}; t = {k: len(v) - 1 for k, v in s.items()}
+    for k in "BJ":
+        y0, r = s[k][-1], (s[k][-1] - s[k][-4]) / 3
+        s[k] += [y0 + r * m["freio_h"] * (1 - math.exp(-h / m["freio_h"])) for h in range(1, H + 1)]
+    def passo(d, de, h):
+        D = s[d]; j = t[d] + h; x = D[j]; v = [1, x, x * x, x - D[j - 1], (x - D[j - 3]) / 3]
+        for u in de:
+            q = t[u] + h + 1 - m["atraso_h"][u]; a = s[u][q]; v += [a, a * a, a - s[u][q - 3]]
+        D.append(x + sum(w * y for w, y in zip(m["pesos"][d], v)))
+    for h in range(H): passo("E", "BJ", h); passo("P", "E", h)
+    return [(v - s["P"][t["P"]]) * 100 for v in s["P"][t["P"] + 1:]]
+
+
 def trajetoria(modelo, serie, ctx, agora=None):
     """Linha de previsão da régua principal (1 h a 7 dias) — mesma conta de linhaPrevista no painel
     (scripts/testar_previsao.py confere). Devolve [(horas, mín, provável, máx)] em metros, ou None."""
@@ -232,12 +258,18 @@ def trajetoria(modelo, serie, ctx, agora=None):
     if ra and e:
         agit = e["p"][0] > 150 or abs(e["p"][0] - e["p"][3]) > 10
         r24 = S(i - 23, i + 1); novos = []
+        # rio alto: mistura com a cascata, com peso que cresce com o nível e some com o prazo
+        mc, ca = ra.get("cascata"), ctx.get("ca")
+        sobe_mc = max(0, min(1, (e["p"][0] - mc["nivel_cm"][0]) / (mc["nivel_cm"][1] - mc["nivel_cm"][0]))) if mc and ca else 0
+        casc = cascata_rio_acima(mc, ca) if sobe_mc > 0 else None
         for pz in ra["prazos"]:
             h = pz["h"]
             if i + h >= len(tempo): break
             v = variaveis_rio_acima(e, r24, S(i + 1, i + h + 1) * f)
             p = sum(w * x for w, x in zip(pz["pesos"], v))
             q = next(fx for fx in pz["faixas"]["agitado" if agit else "calmo"] if p <= fx["ate"])["q"]
+            if casc and h < mc["some_em_h"]:
+                p += sobe_mc * mc["peso"] * min(1, (mc["some_em_h"] - h) / (mc["some_em_h"] - mc["cheio_ate_h"])) * (casc[h - 1] - p)
             # rio alto: faixa própria (scripts/modelo_cheias/faixa_alto.py)
             qf = pz["faixas"]["alto"][0]["q"] if e["p"][0] >= ra.get("alto_cm", 1e9) and "alto" in pz["faixas"] else q
             novos.append([h, max(piso, y0 + (p + qf[1]) / 100), max(piso, y0 + (p + q[3]) / 100), y0 + (p + qf[5]) / 100])
@@ -328,6 +360,9 @@ def verificar(bacia, mandar):
     extras = [cfg["represamento"]["afluente"]] if cfg.get("represamento") else []
     if cfg.get("previsao", {}) and cfg["previsao"].get("rio_acima"): extras.append(cfg["previsao"]["rio_acima"])
     if cfg.get("previsao", {}).get("gatilho"): extras.append(cfg["previsao"]["gatilho"]["estacao"])
+    if (cfg.get("previsao") or {}).get("modelo"):   # réguas da cascata (Estrada do Ribeira, Rio Jacuí)
+        m_ra = (json.loads((comum.pasta(bacia) / cfg["previsao"]["modelo"]).read_text(encoding="utf-8")).get("passarela") or {}).get("rio_acima") or {}
+        extras += [c for c in (m_ra.get("cascata") or {}).get("estacoes", {}).values() if c in EST]
     codigos = list(dict.fromkeys([P, *acima, *extras]))
     # 74 h: a linha de previsão usa o mínimo das últimas 72 h (igual ao painel) e as réguas rio acima até 12 h antes
     s = leituras_sibh([EST[c] for c in codigos if EST[c]["fonte"] == "spaguas"], horas=74)
@@ -417,6 +452,8 @@ def verificar(bacia, mandar):
             print(f"{bacia}: previsão {p*100:.0f}% de chegar a {prox[1]} ({br(prox[2])} m); chuva prevista 48 h {f48:.0f} mm")
         ra = modelo["passarela"].get("rio_acima")
         if r and ra: r[2]["ra"] = entradas_rio_acima(cid, s.get(ra["estacao"]), s.get(ra["cunha"]))
+        if r and ra and ra.get("cascata") and nivel > ra["cascata"]["nivel_cm"][0]:
+            ce = ra["cascata"]["estacoes"]; r[2]["ca"] = entradas_cascata(cid, s.get(ce["E"]), s.get(ce["B"]), s.get(ce["J"]))
         # em cheia (acima da atenção): até quando o rio sobe, pela linha das réguas rio acima
         nv_cheia = (atual[0] if atual else None) or anterior
         if nv_cheia and r and r[2].get("ra"):
@@ -491,6 +528,7 @@ def registrar_previsao(bacia, estado, modelo, serie, cotas, r, agitado):
         "modelo": modelo.get("gerado") or modelo.get("versao"),
         "entradas": {k: (round(ctx[k], 2) if isinstance(ctx[k], float) else ctx[k]) for k in ("versao", "dc6", "dc12", "p24", "p72", "api", "pluv")},
         "rio_acima": ctx.get("ra"),
+        "cascata": ctx.get("ca"),
         "f48": round(f48, 1),
         "chuva_dias": [round(sum(media[i + 1 + 24 * d:i + 25 + 24 * d]) * f, 1) for d in range(7)] if i is not None else None,
         "chances_48h": {k: round(chance(v - nivel), 3) for k, v in cotas.items() if v > nivel},
@@ -532,11 +570,13 @@ def enviar_push(cfg, m, link, nivel="atencao"):
     urgente = m[:1] in "🔴🌊⚠"
     dados = json.dumps({"titulo": titulo, "corpo": corpo, "url": link, "tag": f"{cfg['id']}-{ord(m[0])}", "urgente": urgente}, ensure_ascii=False)
     vapid = Vapid.from_pem(pem.encode())
+    # contato exigido pelo Web Push: e-mail no segredo VAPID_CONTATO ("mailto:..."); sem ele, o endereço do site
+    contato = os.environ.get("VAPID_CONTATO") or "https://rio.slparaitinga.com"
     ok = removidos = 0
     for s in inscritos:
         try:
             webpush({"endpoint": s["endpoint"], "keys": {"p256dh": s["p256dh"], "auth": s["auth"]}}, dados,
-                    vapid_private_key=vapid, vapid_claims={"sub": "mailto:dimasrafting@gmail.com"},
+                    vapid_private_key=vapid, vapid_claims={"sub": contato},
                     ttl=6 * 3600, timeout=20, headers={"Urgency": "high" if urgente else "normal"})
             ok += 1
         except WebPushException as e:

@@ -1491,6 +1491,33 @@ function entradasRioAcima(pas, barro, cunha) {
   }
   return e;
 }
+// entradas da cascata (scripts/modelo_cheias/cascata.py): níveis de hora em hora, ou null se faltar alguma leitura
+function entradasCascata(pas, est, barro, jacui) {
+  const c = {};
+  for (const [k, ls0, n] of [["P", pas, 3], ["E", est, 6], ["B", barro, 6], ["J", jacui, 12]]) {
+    const ls = comNivel(ls0 || []);
+    if (!ls.length || Date.now() - ms(ls.at(-1)) > 2 * 36e5) return null;
+    c[k] = [];
+    for (let h = 0; h <= n; h++) { const v = valorAntes(ls, h); if (v == null) return null; c[k].push(v); }
+  }
+  return c;
+}
+// variação prevista da Passarela (cm) em 1..24 h pela cascata Barro e Jacuí -> Estrada do Ribeira -> Passarela
+function cascataRioAcima(m, ca) {
+  const H = m.some_em_h, s = {}, t = {};   // s[k][t[k] + h] = nível (m) h horas depois de agora
+  for (const k of ["P", "E", "B", "J"]) { s[k] = ca[k].map(v => v / 100).reverse(); t[k] = s[k].length - 1; }
+  for (const k of ["B", "J"]) {
+    const y0 = s[k][t[k]], r = (y0 - s[k][t[k] - 3]) / 3;
+    for (let h = 1; h <= H; h++) s[k].push(y0 + r * m.freio_h * (1 - Math.exp(-h / m.freio_h)));
+  }
+  const passo = (d, de, h) => {
+    const D = s[d], j = t[d] + h, x = D[j], v = [1, x, x * x, x - D[j - 1], (x - D[j - 3]) / 3];
+    for (const u of de) { const q = t[u] + h + 1 - m.atraso_h[u], a = s[u][q]; v.push(a, a * a, a - s[u][q - 3]); }
+    D.push(x + m.pesos[d].reduce((soma, w, i) => soma + w * v[i], 0));
+  };
+  for (let h = 0; h < H; h++) { passo("E", ["B", "J"], h); passo("P", ["E"], h); }
+  return s.P.slice(t.P + 1).map(v => (v - s.P[t.P]) * 100);
+}
 // cod: régua da cidade em que a linha é desenhada (padrão: a mostrada no gráfico)
 function linhaPrevista(ultimo, cod = estado.estacao) {
   const m = prev.modelo, ref = prev.ref, d = prev.dados;
@@ -1524,11 +1551,15 @@ function linhaPrevista(ultimo, cod = estado.estacao) {
   const ra = m.passarela.rio_acima, e = ref.ra;
   if (ra && e) {
     const agit = e.p[0] > 150 || Math.abs(e.p[0] - e.p[3]) > 10, r24 = soma(i - 23, i + 1), novos = [];
+    // rio alto: mistura com a cascata, com peso que cresce com o nível e some com o prazo
+    const mc = ra.cascata, sobeMc = mc && ref.ca ? Math.max(0, Math.min(1, (e.p[0] - mc.nivel_cm[0]) / (mc.nivel_cm[1] - mc.nivel_cm[0]))) : 0;
+    const casc = sobeMc > 0 ? cascataRioAcima(mc, ref.ca) : null;
     for (const pz of ra.prazos) {
       if (i + pz.h >= d.tempo.length) break;
       const v = variaveisRioAcima(e, r24, soma(i + 1, i + pz.h + 1) * f);
-      const p = pz.pesos.reduce((s, w, j) => s + w * v[j], 0);
-      const q = pz.faixas[agit ? "agitado" : "calmo"].find(fx => p <= fx.ate).q;
+      let p = pz.pesos.reduce((s, w, j) => s + w * v[j], 0);
+      const pLinha = p, q = pz.faixas[agit ? "agitado" : "calmo"].find(fx => pLinha <= fx.ate).q;
+      if (casc && pz.h < mc.some_em_h) p += sobeMc * mc.peso * Math.min(1, (mc.some_em_h - pz.h) / (mc.some_em_h - mc.cheio_ate_h)) * (casc[pz.h - 1] - p);
       const qf = e.p[0] >= ra.alto_cm && pz.faixas.alto ? pz.faixas.alto[0].q : q;   // rio alto: faixa própria (scripts/modelo_cheias/faixa_alto.py)
       novos.push({ h: pz.h, x: ultimo.x + pz.h * 36e5, lo: Math.max(piso, ultimo.y + k * (p + qf[1]) / 100), md: Math.max(piso, ultimo.y + k * (p + q[3]) / 100), hi: ultimo.y + k * (p + qf[5]) / 100 });
     }
@@ -2091,6 +2122,12 @@ async function nivelDeReferencia() {
     const cun = pm.rio_acima.cunha === config.previsao.rio_acima ? cunha : await ler(pm.rio_acima.cunha).catch(() => []);
     const e = entradasRioAcima(pas, barro, cun);
     if (e) ref.ra = e;
+    const mc = pm.rio_acima.cascata;
+    if (e && mc && e.p[0] > mc.nivel_cm[0]) {   // rio alto: também a Estrada do Ribeira e o Rio Jacuí
+      const [est, jac] = await Promise.all([ler(mc.estacoes.E).catch(() => []), ler(mc.estacoes.J).catch(() => [])]);
+      const c = entradasCascata(pas, est, barro, jac);
+      if (c) ref.ca = c;
+    }
   }
   const comPluv = ref.versao === "A" ? "P" : ref.versao + "P";   // A → P, B → BP
   if (pluv && pm["pesos_" + comPluv]) Object.assign(ref, { versao: comPluv, pluv, fonte: `${ref.fonte} + chuva em ${apelido(pm.pluviometro)}` });
