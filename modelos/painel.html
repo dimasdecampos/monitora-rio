@@ -330,6 +330,7 @@
   .nivel-avisos i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
   .nivel-avisos .obs { color: var(--tinta-3); font-weight: 500; }
   .nivel-avisos small { margin-left: auto; color: var(--tinta-3); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .nivel-avisos .opcao-prev { margin-top: 8px; }
   .nivel-avisos .dica { margin: 6px 2px 0; font-size: 12.5px; color: var(--tinta-3); }
   .botao { border: 0; border-radius: 10px; padding: 9px 14px; font-weight: 650; font-size: 14px; background: var(--acento); color: #fff; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
   .botao.sec { background: var(--superficie-2); color: var(--tinta); }
@@ -569,6 +570,8 @@
         <legend>Avisar a partir de</legend>
         <div id="nivelOpcoes"></div>
         <p class="dica" id="nivelDica"></p>
+        <label class="opcao-prev"><input type="checkbox" id="avisoPrevisao"><span>Avisos de previsão <span class="obs">· experimental</span></span></label>
+        <p class="dica">A previsão ainda pode errar. Ligada, avisa quando houver chance de o rio chegar a uma cota (do nível escolhido para cima) e quando prever o pico da cheia.</p>
       </fieldset>
       <div class="botoes-avisos">
         <button class="botao" id="btnNotif">Avisar neste aparelho</button>
@@ -820,10 +823,11 @@ let graficos = {};
 
 // ================= dados =================
 const URL_ANA = "https://telemetriaws1.ana.gov.br/ServiceANA.asmx/DadosHidrometeorologicos";
+const desiste = () => AbortSignal.timeout?.(45e3);   // a ANA às vezes leva 10–20 s; sem limite, uma conexão travada prendia a régua para sempre
 const dataBR = d => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
 async function buscarAna(cod, dias) {
   const agora = new Date();
-  const r = await fetch(`${URL_ANA}?codEstacao=${cod}&dataInicio=${dataBR(new Date(agora - dias * 864e5))}&dataFim=${dataBR(new Date(+agora + 864e5))}`);
+  const r = await fetch(`${URL_ANA}?codEstacao=${cod}&dataInicio=${dataBR(new Date(agora - dias * 864e5))}&dataFim=${dataBR(new Date(+agora + 864e5))}`, { signal: desiste() });
   if (!r.ok) throw new Error(`ANA respondeu ${r.status}`);
   const xml = new DOMParser().parseFromString(await r.text(), "text/xml");
   const campo = (n, k) => { const v = n.getElementsByTagName(k)[0]?.textContent.trim(); return v ? +v : null; };
@@ -849,7 +853,7 @@ async function buscarSibh(ests, dias, soNivel = false, soChuva = false) {
   const lotes = [];   // a API aceita no máximo 10 estações por chamada
   for (let k = 0; k < ids.length; k += 10) lotes.push(ids.slice(k, k + 10));
   const respostas = await Promise.all(lotes.map(async lote => {
-    const r = await fetch(`${URL_SIBH}?${lote.map(i => `station_prefix_ids[]=${i}`).join("&")}&start_date=${isoUTC(ini)}&end_date=${isoUTC(fim)}`);
+    const r = await fetch(`${URL_SIBH}?${lote.map(i => `station_prefix_ids[]=${i}`).join("&")}&start_date=${isoUTC(ini)}&end_date=${isoUTC(fim)}`, { signal: desiste() });
     if (!r.ok) throw new Error(`SP Águas respondeu ${r.status}`);
     return (await r.json()).measurements || [];
   }));
@@ -2083,7 +2087,7 @@ function desenharPermanencia() {
 
 // ================= previsão de cheia (experimental) =================
 // Modelo treinado em scripts/modelo_cheias (régua da CESP, 58041000). Mesmas variáveis de logistico.py.
-const prev = { modelo: null, dados: null, sazonal: null };
+const prev = { modelo: null, dados: null, sazonal: null, vez: 0, lendo: {}, lidas: {} };
 const pad = n => String(n).padStart(2, "0");
 const horaLocal = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
 const sigmoide = z => 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
@@ -2192,17 +2196,15 @@ async function resumoPrevisao() {
     <p class="prev-frase">${frasePrevisao(H0, c, c.picoRA, naRegua)}${gatilho ? `<br>${fraseGatilho(gatilho)}` : ""}</p>`;
 }
 async function buscarPrevisao() {
-  prev.modelo ??= await (await fetch(config.previsao.modelo)).json();
   const m = prev.modelo, lat = m.pontos.map(p => p.lat).join(","), lon = m.pontos.map(p => p.lon).join(",");
   const base = `latitude=${lat}&longitude=${lon}&hourly=precipitation&timezone=America%2FSao_Paulo`;
   // o Open-Meteo às vezes responde 503 ("service is overloaded"): tenta de novo uma vez e, se não vier,
   // usa a última previsão boa guardada neste aparelho (até 6 h); o painel segue tentando buscar uma nova
-  const limite = () => AbortSignal.timeout?.(20e3);   // sobrecarregado, o Open-Meteo pode não responder nunca
-  const pedir = async () => { const r = await fetch(`https://api.open-meteo.com/v1/forecast?${base}&past_days=31&forecast_days=8`, { signal: limite() }); if (!r.ok) throw new Error(`Open-Meteo ${r.status}`); return r.json(); };
-  const [det, ens] = await Promise.all([
-    pedir().catch(() => new Promise(r => setTimeout(r, 3000)).then(pedir)).catch(e => e),
-    fetch(`https://ensemble-api.open-meteo.com/v1/ensemble?${base}&models=gfs025&forecast_days=3`, { signal: limite() }).then(r => r.ok ? r.json() : null).catch(() => null),
-  ]);
+  const limite = s => AbortSignal.timeout?.(s * 1e3);   // sobrecarregado, o Open-Meteo pode não responder nunca
+  const pedir = async s => { const r = await fetch(`https://api.open-meteo.com/v1/forecast?${base}&past_days=31&forecast_days=8`, { signal: limite(s) }); if (!r.ok) throw new Error(`Open-Meteo ${r.status}`); return r.json(); };
+  // os cenários (servidor mais lento) não seguram a previsão: quando chegam, entram na conta (fim desta função)
+  const cenariosP = fetch(`https://ensemble-api.open-meteo.com/v1/ensemble?${base}&models=gfs025&forecast_days=3`, { signal: limite(20) }).then(r => r.ok ? r.json() : null).catch(() => null);
+  const det = await pedir(8).catch(() => new Promise(r => setTimeout(r, 3000)).then(() => pedir(15))).catch(e => e);
   if (det instanceof Error) {
     const copia = ler("previsao-copia", null);
     if (!copia || Date.now() - copia.quando > 6 * 36e5 || !copia.tempo?.length) throw det;
@@ -2211,16 +2213,18 @@ async function buscarPrevisao() {
   }
   const pts = [].concat(det), tempo = pts[0].hourly.time;
   const media = tempo.map((_, i) => pts.reduce((s, p) => s + (p.hourly.precipitation[i] ?? 0), 0) / pts.length);
-  let membros = [];
-  if (ens) {
+  const lerCenarios = ens => {
+    if (!ens) return [];
     const ep = [].concat(ens), tt = ep[0].hourly.time;
-    membros = Object.keys(ep[0].hourly).filter(k => k.startsWith("precipitation")).map(k => ({
+    return Object.keys(ep[0].hourly).filter(k => k.startsWith("precipitation")).map(k => ({
       tempo: tt, serie: tt.map((_, i) => ep.reduce((s, p) => s + (p.hourly[k][i] ?? 0), 0) / ep.length),
     }));
-  }
-  prev.dados = { tempo, media, membros };
-  const arred = v => Math.round(v * 100) / 100;
-  guardar("previsao-copia", { quando: Date.now(), tempo, media: media.map(arred), membros: membros.map(m => ({ tempo: m.tempo, serie: m.serie.map(arred) })) });
+  };
+  // até os cenários novos chegarem, valem os da busca anterior (se houver)
+  const dados = prev.dados = { tempo, media, membros: prev.dados?.membros || [], esperando: true };
+  const quando = Date.now(), arred = v => Math.round(v * 100) / 100;
+  const guardarCopia = membros => guardar("previsao-copia", { quando, tempo, media: media.map(arred), membros: membros.map(m => ({ tempo: m.tempo, serie: m.serie.map(arred) })) });
+  guardarCopia(dados.membros);
   // frequência histórica de cheias por mês (régua principal)
   if (!prev.sazonal) {
     const dias = cache[P]?.diario || await buscarDiario(P);
@@ -2228,7 +2232,12 @@ async function buscarPrevisao() {
     for (const r of dias) if (r.nmax != null) { const k = r.d.slice(0, 7); porAnoMes.set(k, Math.max(porAnoMes.get(k) || 0, r.nmax)); }
     prev.sazonal = porAnoMes;
   }
-  return Date.now();   // hora da previsão (com a cópia guardada, a hora em que ela foi buscada)
+  cenariosP.then(lerCenarios).catch(() => []).then(membros => {
+    dados.membros = membros; dados.esperando = false;
+    if (prev.dados !== dados) return;   // já há uma busca mais nova
+    guardarCopia(membros); desenharPrevisao();
+  });
+  return quando;   // hora da previsão (com a cópia guardada, a hora em que ela foi buscada)
 }
 
 // chuva medida no pluviômetro (config do modelo: "pluviometro") nas últimas 6, 12, 24 e 72 h, contadas
@@ -2252,21 +2261,45 @@ async function chuvaDoPluviometro() {
   return valor;
 }
 
-async function nivelDeReferencia() {
-  // o modelo trabalha na régua principal; a subida de uma régua rio acima (config.previsao.rio_acima) melhora a previsão
-  const ler = async cod => {
-    if (cache[cod]?.vivo) await cache[cod].vivo;   // leitura ao vivo ainda chegando
-    const c = cache[cod], r = rioAcima.dados[cod];
-    const ls = c?.aoVivo && Date.now() - c.quando < 10 * 60e3 ? c.leituras
-      : r && Date.now() - rioAcima.quando < 10 * 60e3 ? r : await buscarLeituras(estacoes[cod], 2).catch(() => []);
-    return comNivel(ls || []);
+// leituras de uma régua para a previsão; pedidos simultâneos dividem a mesma busca
+const lerRegua = cod => prev.lendo[cod] ??= (async () => {
+  if (cache[cod]?.vivo) await cache[cod].vivo;   // leitura ao vivo ainda chegando
+  const recente = () => {
+    const c = cache[cod], r = rioAcima.dados[cod], l = prev.lidas[cod];
+    return c?.aoVivo && Date.now() - c.quando < 10 * 60e3 ? c.leituras
+      : r && Date.now() - rioAcima.quando < 10 * 60e3 ? r
+      : l && Date.now() - l.quando < (l.ls.length ? 5 : 2) * 60e3 ? l.ls : null;
   };
+  if (!recente() && rioAcima.busca) await rioAcima.busca.catch(() => {});   // o cartão "Rio acima" já está buscando
+  let ls = recente();
+  if (!ls) { ls = await buscarLeituras(estacoes[cod], 2).catch(() => []) || []; prev.lidas[cod] = { quando: Date.now(), ls }; }
+  return comNivel(ls);
+})().finally(() => delete prev.lendo[cod]);
+
+async function nivelDeReferencia() {
+  // cada fonte tem até 8 s; a que passar disso fica de fora por ora (ref.incompleto) e a previsão é refeita quando ela chegar
+  const atrasadas = [];
+  const noPrazo = (p, vazio) => new Promise(ok => {
+    const t = setTimeout(() => { atrasadas.push(p); ok(vazio); }, 8e3);
+    p.then(ok, () => ok(vazio)).finally(() => clearTimeout(t));
+  });
+  const ref = await calcularReferencia(cod => cod === P ? lerRegua(cod) : noPrazo(lerRegua(cod), []), noPrazo);
+  if (atrasadas.length) {
+    if (ref) ref.incompleto = true;
+    prev.refazer ??= Promise.allSettled(atrasadas).then(() => { prev.refazer = null; desenharPrevisao(); });
+  }
+  return ref;
+}
+async function calcularReferencia(ler, noPrazo) {
+  // o modelo trabalha na régua principal; a subida de uma régua rio acima (config.previsao.rio_acima) melhora a previsão
+  const pm = prev.modelo.passarela;
   const gat = config.previsao.gatilho;   // régua rio acima que, subindo muito, já indica cheia (gatilho_rio_acima.py)
-  const [pas, cunha, pluv, regGat] = await Promise.all([ler(P), config.previsao.rio_acima ? ler(config.previsao.rio_acima) : [], chuvaDoPluviometro(),
-    gat ? ler(gat.estacao).catch(() => []) : []]);
+  const [pas, cunha, pluv, regGat, barro, cun] = await Promise.all([ler(P), config.previsao.rio_acima ? ler(config.previsao.rio_acima) : [],
+    noPrazo(chuvaDoPluviometro(), null), gat ? ler(gat.estacao) : [],
+    ...(pm.rio_acima ? [ler(pm.rio_acima.estacao), ler(pm.rio_acima.cunha)] : [])]);
   const u = pas.at(-1);
   if ((!u || Date.now() - ms(u) > 3 * 36e5) && config.reserva) {   // reserva: outra régua da cidade, convertida
-    const ana = comNivel(await buscarLeituras(estacoes[config.reserva], 2).catch(() => [])).at(-1);
+    const ana = (await ler(config.reserva)).at(-1);
     if (ana && (!u || ms(ana) > ms(u))) return { H0: desconv(config.reserva, ana.nivel), t: ms(ana), fonte: `${apelido(config.reserva)} convertida`, versao: "A" };
     if (!u) return null;
   }
@@ -2288,16 +2321,13 @@ async function nivelDeReferencia() {
     const a6 = antes(6), a12 = antes(12);
     if (a6 != null && a12 != null) Object.assign(ref, { versao: "B", dc6: cu.nivel - a6, dc12: cu.nivel - a12, fonte: `${apelido(P)} + ${apelido(config.previsao.rio_acima)}` });
   }
-  const pm = prev.modelo.passarela;
   // linha das próximas 24 h pelas réguas rio acima (Barro Vermelho e Cunha)
   if (pm.rio_acima) {
-    const barro = pm.rio_acima.estacao === gat?.estacao ? regGat : await ler(pm.rio_acima.estacao).catch(() => []);
-    const cun = pm.rio_acima.cunha === config.previsao.rio_acima ? cunha : await ler(pm.rio_acima.cunha).catch(() => []);
     const e = entradasRioAcima(pas, barro, cun);
     if (e) ref.ra = e;
     const mc = pm.rio_acima.cascata;
     if (mc && u.nivel > mc.nivel_cm[0]) {   // rio alto: também a Estrada do Ribeira e o Rio Jacuí
-      const [est, jac] = await Promise.all([ler(mc.estacoes.E).catch(() => []), ler(mc.estacoes.J).catch(() => [])]);
+      const [est, jac] = await Promise.all([ler(mc.estacoes.E), ler(mc.estacoes.J)]);
       const c = e ? entradasCascata(pas, est, barro, jac) : null;
       if (c) ref.ca = c;
       else ref.semCascata = [[mc.estacoes.E, est], [mc.estacoes.B, barro], [mc.estacoes.J, jac], [pm.rio_acima.cunha, cun]]   // sem a cascata: diz quais réguas faltam
@@ -2313,19 +2343,27 @@ async function desenharPrevisao() {
   const card = $("#cardPrev");
   if (!config.previsao) { card.hidden = true; return; }
   card.hidden = false;
+  const vez = ++prev.vez;
   try {
-    if (!prev.dados || prev.dados.copia || Date.now() - prev.quando > 30 * 60e3)
-      await (prev.busca ??= buscarPrevisao().then(t => prev.quando = t).finally(() => prev.busca = null));   // uma busca por vez
-    const ref = await nivelDeReferencia();
+    prev.modelo ??= await (await fetch(config.previsao.modelo)).json();
+    // chuva e rio ao mesmo tempo
+    const chuva = !prev.dados || prev.dados.copia || Date.now() - prev.quando > 30 * 60e3
+      ? (prev.busca ??= buscarPrevisao().then(t => prev.quando = t).finally(() => prev.busca = null))   // uma busca por vez
+      : null;
+    const [, ref] = await Promise.all([chuva, nivelDeReferencia()]);
+    if (vez !== prev.vez) return;   // há um cálculo mais novo em andamento
     if (!ref) throw new Error("sem leitura recente do rio");
     prev.ref = ref;
-    renderizarPrevisao(ref); prev.resumo = false; desenharStats();
+    prev.parcial = !!(prev.dados.esperando || ref.incompleto);
+    // com o resumo do robô (completo) na tela, o quadro espera o que falta; a linha do gráfico já pode aparecer
+    if (!(prev.parcial && prev.resumo)) { renderizarPrevisao(ref); prev.resumo = false; desenharStats(); }
     desenharImpactos(); verificarAvisos(); desenharFontes(); if (estado.vista === "graficos") desenharVisoes();
     if (estado.modo === "agora" && cache[estado.estacao]) desenharAgora(true);   // acrescenta a linha de previsão ao gráfico
     // com a cópia guardada (Open-Meteo fora do ar), tenta buscar uma previsão nova a cada minuto, por até 10 min
     if (prev.dados.copia && (prev.falhas = (prev.falhas || 0) + 1) <= 10) { clearTimeout(prev.retentar); prev.retentar = setTimeout(desenharPrevisao, 60e3); }
     else if (!prev.dados.copia) prev.falhas = 0;
   } catch (e) {
+    if (vez !== prev.vez) return;
     if (prev.resumo) $("#pResumoNota").textContent = `Não foi possível atualizar agora (${e.message}); abaixo, o resumo calculado antes. Tentaremos de novo em instantes.`;
     else {
       $("#pRisco").innerHTML = `<i style="background:${tok("--neutro")}"></i>indisponível`;
@@ -2803,7 +2841,9 @@ async function inscreverPush() {
   const j = sub.toJSON();
   const dados = { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_bacia: BACIA };
   // sem segunda tentativa sem o nível: numa falha passageira ela voltava o aparelho para "todos os avisos"
-  await pushRpc("monitora_inscrever", { ...dados, p_nivel: nivelAvisos() });
+  const opcoes = opcoesAvisos();
+  await pushRpc("monitora_inscrever", { ...dados, p_nivel: nivelAvisos(), p_previsao: querPrevisao() });
+  guardar("push-opcoes", opcoes);   // o que o banco confirmou (o robô filtra por isso)
   guardar("push", true); guardar("push-sync", Date.now());
 }
 async function cancelarPush() {
@@ -2820,12 +2860,14 @@ async function conferirParada() {
 }
 // nível mínimo escolhido para os avisos, entre as cotas da régua principal (da mais baixa para a mais alta)
 const ORDEM_NIVEL = ["atencao", "alerta", "emergencia", "extravasamento"];
+const querPrevisao = () => ler("aviso-previsao", false) === true;   // avisos de previsão (experimentais): só se a pessoa ligar
+const opcoesAvisos = () => nivelAvisos() + (querPrevisao() ? "+previsao" : "");
 function nivelAvisos() {
   const tem = cotasDe(estacoes[P]).map(n => n.chave), v = ler("nivel-avisos", "atencao");
   return tem.includes(v) ? v : tem.at(-1) || "atencao";
 }
 // de que nível é o aviso de chave X (mesmo critério do robô, scripts/alertas.py)
-const nivelDoAviso = chave => chave.startsWith("cota-") ? chave.split("-")[1] : "atencao";
+const nivelDoAviso = chave => /^(cota|prev)-/.test(chave) ? chave.split("-")[1] : "atencao";
 function avisoJaDado(chave, horas) {
   const v = ler("aviso-" + chave, 0);
   if (Date.now() - v < horas * 36e5) return true;
@@ -2834,6 +2876,7 @@ function avisoJaDado(chave, horas) {
 async function notificar(titulo, corpo, chave, horas) {
   if (!ler("avisos", false) || typeof Notification === "undefined" || Notification.permission !== "granted") return;
   if (ler("push", false) && !chave.startsWith("teste-")) return;   // o robô já avisa por Web Push
+  if (chave.startsWith("prev-") && !querPrevisao()) return;
   if (!chave.startsWith("teste-") && ORDEM_NIVEL.indexOf(nivelDoAviso(chave)) < ORDEM_NIVEL.indexOf(nivelAvisos())) return;
   if (avisoJaDado(chave, horas)) return;
   const reg = await navigator.serviceWorker?.getRegistration?.().catch(() => null);
@@ -2852,7 +2895,7 @@ function verificarAvisos() {
   for (const r of t) if (!r.cidade && r.dif != null && r.dif >= 20 && r.e.rio_acima?.horas_ate_cidade)
     notificar(`Água subindo em ${r.e.nome}`, `+${fmt(r.dif, 0)} cm em 3 h (${fmt(r.u.nivel / 100, 2)} m). Chega à cidade em cerca de ${r.e.rio_acima.horas_ate_cidade} h.`, "sobe-" + r.e.codigo, 6);
   if (rioAcima.represa?.[0] === "alto") notificar("Risco de represamento", rioAcima.represa[2], "represa", 12);
-  const pr = prev.chanceProxima;
+  const pr = prev.parcial ? null : prev.chanceProxima;   // falta chegar alguma fonte: a chance ainda pode mudar
   if (pr?.gatilho && pr.p < .3) notificar(`Previsão: risco de ${pr.nome.toLowerCase()}`, `${apelido(pr.gatilho.cod)} subiu ${fmt(pr.gatilho.sobe, 0)} cm em ${pr.gatilho.horas} h. A régua ${apelido(P)} pode passar de ${fmt(pr.cm / 100, 2)} m.`, "prev-" + pr.chave, 12);
   else if (pr && pr.p >= .3) notificar(`Previsão: ${fmt(pr.p * 100, 0)}% de chance de ${pr.nome.toLowerCase()}`, `Nas próximas 48 h, a régua ${apelido(P)} pode chegar a ${fmt(pr.cm / 100, 2)} m.`, "prev-" + pr.chave, 12);
 }
@@ -2875,11 +2918,17 @@ function configurarAvisos() {
       : `Só quando a régua ${apelido(P)} chegar a ${fmt(n.cm / 100, 2)} m (${n.nome.toLowerCase()}) ou mais. Sem previsão nem outros avisos.`;
   };
   dica();
-  $("#nivelOpcoes").addEventListener("change", async ev => {
-    guardar("nivel-avisos", ev.target.value); dica(); atualizar();
+  const salvarOpcoes = async () => {
+    dica(); atualizar();
     if (ler("avisos", false) && ler("push", false) && Notification.permission === "granted")
-      try { await inscreverPush(); } catch (e) { console.warn("Web Push: não atualizou o nível:", e); }
-  });
+      try { await inscreverPush(); } catch (e) {
+        console.warn("Web Push: não atualizou o nível:", e);
+        $("#nivelDica").textContent = "Não foi possível salvar agora: este aparelho segue com a escolha anterior. Tentaremos de novo quando o painel for aberto ou a internet voltar.";
+      }
+  };
+  $("#nivelOpcoes").addEventListener("change", ev => { guardar("nivel-avisos", ev.target.value); salvarOpcoes(); });
+  $("#avisoPrevisao").checked = querPrevisao();
+  $("#avisoPrevisao").addEventListener("change", ev => { guardar("aviso-previsao", ev.target.checked); salvarOpcoes(); });
   const atualizar = () => {
     // permissão recusada (ou desligada nas configurações do Android): explica como liberar, em vez de não fazer nada
     const bloqueado = typeof Notification !== "undefined" && Notification.permission === "denied";
@@ -2929,10 +2978,14 @@ function configurarAvisos() {
   navigator.serviceWorker?.startMessages?.();
   // mantém a inscrição em dia (o navegador às vezes troca as chaves); uma vez por dia, e nunca antes de conferir
   // se os avisos foram desligados pela notificação
-  reconferir().then(() => {
-    if (ler("avisos", false) && ler("push", false) && Notification.permission === "granted" && Date.now() - ler("push-sync", 0) > 864e5)
-      inscreverPush().catch(() => {});
-  });
+  // e sempre que o nível escolhido não for o que o banco confirmou (a gravação falhou antes)
+  const sincronizar = () => reconferir().then(() => {
+    if (ler("avisos", false) && ler("push", false) && Notification.permission === "granted"
+      && (ler("push-opcoes", null) !== opcoesAvisos() || Date.now() - ler("push-sync", 0) > 864e5))
+      return inscreverPush().then(dica);
+  }).catch(() => {});
+  sincronizar();
+  addEventListener("online", sincronizar);
   if (config.avisos?.telegram) { $("#lnkTelegram").href = config.avisos.telegram; $("#lnkTelegram").hidden = false; }
   let pedido = null;
   addEventListener("beforeinstallprompt", ev => { ev.preventDefault(); pedido = ev; $("#btnInstalar").hidden = false; atualizar(); });

@@ -8,9 +8,11 @@ Avisa, em cada bacia, quando:
     ou, com a cidade abaixo da atenção, a régua do gatilho rio acima sobe muito (config previsao.gatilho);
   - a régua principal para de transmitir (repete a cada 24 h, ou 6 h se o rio estava em cota) e quando volta.
 Cada tipo de aviso se repete no máximo a cada 6–12 h.
-No Web Push, cada aparelho escolhe a partir de que cota quer ser avisado. Quem escolhe "atenção" recebe tudo;
-quem escolhe uma cota mais alta recebe só o aviso de que o rio chegou a ela (ou passou), sem previsão, subida
-rio acima, descida nem régua sem dados. O ntfy, o Telegram e o WhatsApp recebem tudo.
+No Web Push, cada aparelho escolhe a partir de que cota quer ser avisado. Quem escolhe "atenção" recebe os avisos
+de cota, subida rio acima, descida e régua sem dados; quem escolhe uma cota mais alta recebe só o aviso de que o rio
+chegou a ela (ou passou). A previsão (chance de chegar a uma cota, previsão do pico) é experimental: só vai a quem
+ligou a opção "avisos de previsão" no painel, e só sobre cotas do nível que escolheu para cima. O ntfy, o Telegram
+e o WhatsApp recebem tudo.
 
 Variáveis de ambiente:
   NTFY_TOPIC                      prefixo dos tópicos do app ntfy: cada bacia avisa em <NTFY_TOPIC>-<bacia>
@@ -48,13 +50,15 @@ def br(cm):
     return f"{cm / 100:.2f}".replace(".", ",")
 
 
-def obter(url, tentativas=3, espera=90):
-    for n in range(tentativas):
+def obter(url, esperas=(20, 20, 45)):
+    """JSON da url, ou None. Uma tentativa por item de `esperas` (limite em s); a última espera mais, para a fonte lenta."""
+    for n, espera in enumerate(esperas):
+        ini = time.monotonic()
         try:
             return json.load(urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "monitor-rios"}), timeout=espera))
         except Exception as e:
-            print("erro", e)
-            if n + 1 < tentativas: time.sleep(5 * (n + 1))
+            print(f"erro {urllib.parse.urlsplit(url).hostname} (tentativa {n + 1} de {len(esperas)}, {time.monotonic() - ini:.0f} s): {e}", flush=True)
+            if n + 1 < len(esperas): time.sleep(5 * (n + 1))
     return None
 
 
@@ -107,7 +111,7 @@ def leituras_ana(codigo, horas=14):
     try:
         ls = comum.buscar_ana(codigo, hoje - timedelta(days=math.ceil(horas / 24)), hoje + timedelta(days=1))
     except Exception as e:
-        print("erro ANA", e); return []
+        print(f"erro ANA {codigo}: {e}", flush=True); return []
     serie = [(datetime.fromisoformat(l["t"]).replace(tzinfo=BRT).astimezone(timezone.utc), l["nivel"]) for l in ls if l["nivel"] is not None and l["nivel"] >= 0]
     corte = datetime.now(timezone.utc) - timedelta(hours=horas + 1)
     return limpar([x for x in serie if x[0] >= corte])
@@ -341,7 +345,7 @@ def chuva_cenarios(modelo, tempo, agora=None):
     url = "https://ensemble-api.open-meteo.com/v1/ensemble?" + urllib.parse.urlencode({
         "latitude": ",".join(str(p["lat"]) for p in pts), "longitude": ",".join(str(p["lon"]) for p in pts),
         "hourly": "precipitation", "models": "gfs025", "forecast_days": 3, "timezone": "America/Sao_Paulo"})
-    d = obter(url, tentativas=1, espera=20)
+    d = obter(url, esperas=(20,))
     if not d: return []
     d = d if isinstance(d, list) else [d]
     hora = (agora or datetime.now(BRT)).strftime("%Y-%m-%dT%H:00")
@@ -435,9 +439,9 @@ def verificar(bacia, mandar):
         return agora - estado["avisos"].get(chave, 0) >= horas * 3600
     def avisar(texto, chave=None, nivel="atencao"):
         """nivel: só o aviso de que o rio chegou a uma cota leva o nível dela; todos os outros ficam em "atencao",
-        e assim só vão a quem escolheu receber tudo."""
+        e assim só vão a quem escolheu receber tudo. "previsao-<cota>": aviso de previsão, só a quem ligou a opção."""
         nonlocal falhas
-        if mandar(cfg, texto, nivel if nivel in ORDEM_NIVEL else "atencao"):
+        if mandar(cfg, texto, nivel if nivel in ORDEM_NIVEL or nivel.startswith("previsao-") else "atencao"):
             if chave: estado["avisos"][chave] = agora
             return True
         falhas += 1; print(f"{bacia}: aviso não chegou por nenhum canal; tenta de novo na próxima rodada")
@@ -577,7 +581,7 @@ def verificar(bacia, mandar):
                 avisar(f"⏫ *{rio}: previsão do pico*\n{nome(P)} em {br(nivel)} m às {hora}{tend}. "
                        f"Deve parar de subir {quando}, perto de *{br(pico[2] * 100)} m*"
                        f"{f' (pode chegar a {br(hi)} m)' if hi > pico[2] * 100 + 5 else ''}.\n"
-                       f"Previsão pelas réguas rio acima e a chuva prevista; pode mudar se chover forte.", "pico")
+                       f"Previsão pelas réguas rio acima e a chuva prevista; pode mudar se chover forte.", "pico", "previsao-" + nv_cheia)
         if r:
             try:
                 registrar_previsao(bacia, estado, modelo, cid, cot_p, r, agitado=bool(atual) or (p or 0) >= .1 or (d3 or 0) >= 5,
@@ -603,7 +607,7 @@ def verificar(bacia, mandar):
                 if p is not None: texto += f" Chance pelo modelo de chuva: {p*100:.0f}%."
             else:
                 texto = f"🌧️ *Previsão: {p*100:.0f}% de chance de {prox[1].lower()}*\nNas próximas 48 h, {nome(P)} pode chegar a {br(prox[2])} m (agora {br(nivel)} m). Chuva prevista na bacia: {f48:.0f} mm."
-            avisar(texto, "prev-" + prox[0])
+            avisar(texto, "prev-" + prox[0], "previsao-" + prox[0])
 
     # 5) em cheia: o rio passou do pico e começou a baixar (uma vez por pico)
     nv_cheia = (atual[0] if atual else None) or estado.get("cota")
@@ -679,7 +683,9 @@ def enviar_push(cfg, m, link, nivel="atencao"):
         print("Web Push: falha ao ler os inscritos:", e); return False
     # cada aparelho escolheu a partir de que nível quer aviso (sem a coluna no banco: recebe tudo)
     pos = lambda n: ORDEM_NIVEL.index(n) if n in ORDEM_NIVEL else 0
-    inscritos = [s for s in inscritos if pos(s.get("nivel")) <= pos(nivel)]
+    # previsão ("previsao-<cota>") é experimental: só quem ligou a opção (sem a coluna no banco, ninguém recebe)
+    previsao, nivel = nivel.startswith("previsao-"), nivel.removeprefix("previsao-")
+    inscritos = [s for s in inscritos if pos(s.get("nivel")) <= pos(nivel) and (not previsao or s.get("previsao") is True)]
     if not inscritos: return None
     titulo, _, corpo = m.replace("*", "").partition("\n")
     urgente = m[:1] in "🔴🌊⚠"
