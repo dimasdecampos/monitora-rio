@@ -2802,15 +2802,21 @@ async function inscreverPush() {
   const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave });
   const j = sub.toJSON();
   const dados = { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_bacia: BACIA };
-  // banco ainda sem o nível (scripts/supabase/monitora_niveis.sql não rodado): inscreve sem ele e recebe tudo
-  try { await pushRpc("monitora_inscrever", { ...dados, p_nivel: nivelAvisos() }); }
-  catch { await pushRpc("monitora_inscrever", dados); }
+  // sem segunda tentativa sem o nível: numa falha passageira ela voltava o aparelho para "todos os avisos"
+  await pushRpc("monitora_inscrever", { ...dados, p_nivel: nivelAvisos() });
   guardar("push", true); guardar("push-sync", Date.now());
 }
 async function cancelarPush() {
   guardar("push", false);
   const sub = await (await navigator.serviceWorker?.getRegistration?.())?.pushManager?.getSubscription?.().catch(() => null);
   if (sub) await pushRpc("monitora_cancelar", { p_endpoint: sub.endpoint, p_bacia: BACIA }).catch(() => {});
+}
+// avisos desligados pelo botão "Parar avisos" da notificação (public/sw.js): o painel passa a mostrar desligado
+async function conferirParada() {
+  try {
+    const marcas = await caches.open("monitor-parou");
+    if (await marcas.delete(new URL(`../parou-${BACIA}`, location.href).href)) { guardar("avisos", false); guardar("push", false); }
+  } catch {}
 }
 // nível mínimo escolhido para os avisos, entre as cotas da régua principal (da mais baixa para a mais alta)
 const ORDEM_NIVEL = ["atencao", "alerta", "emergencia", "extravasamento"];
@@ -2819,7 +2825,7 @@ function nivelAvisos() {
   return tem.includes(v) ? v : tem.at(-1) || "atencao";
 }
 // de que nível é o aviso de chave X (mesmo critério do robô, scripts/alertas.py)
-const nivelDoAviso = chave => /^(cota|prev)-/.test(chave) ? chave.split("-")[1] : chave === "represa" ? "alerta" : "atencao";
+const nivelDoAviso = chave => chave.startsWith("cota-") ? chave.split("-")[1] : "atencao";
 function avisoJaDado(chave, horas) {
   const v = ler("aviso-" + chave, 0);
   if (Date.now() - v < horas * 36e5) return true;
@@ -2866,7 +2872,7 @@ function configurarAvisos() {
     const n = nomeNivel();
     $("#nivelDica").textContent = !n ? "" : n === cl[0]
       ? "Cotas, água subindo rio acima, previsão de cheia e régua sem dados."
-      : `Só quando a régua ${apelido(P)} chegar a ${fmt(n.cm / 100, 2)} m (${n.nome.toLowerCase()}) ou mais, ou a previsão indicar que pode chegar.`;
+      : `Só quando a régua ${apelido(P)} chegar a ${fmt(n.cm / 100, 2)} m (${n.nome.toLowerCase()}) ou mais. Sem previsão nem outros avisos.`;
   };
   dica();
   $("#nivelOpcoes").addEventListener("change", async ev => {
@@ -2900,6 +2906,7 @@ function configurarAvisos() {
   else btn.onclick = async () => {
     if (ler("avisos", false) && Notification.permission === "granted") { guardar("avisos", false); atualizar(); await cancelarPush(); return; }
     const p = await Notification.requestPermission();
+    await conferirParada();   // apaga uma marca antiga, para ela não desligar o que está sendo ligado
     guardar("avisos", p === "granted"); atualizar();
     if (p !== "granted") return;
     let fechado = false;
@@ -2916,10 +2923,16 @@ function configurarAvisos() {
   const abrirAvisos = ev => { ev.preventDefault(); atualizar(); $("#folhaAvisos").showModal(); };
   $("#menuAvisos").addEventListener("click", abrirAvisos); $("#btnSino").addEventListener("click", abrirAvisos);
   $("#folhaAvisos").addEventListener("click", ev => { if (ev.target === ev.currentTarget) ev.currentTarget.close(); });   // toque fora fecha
-  addEventListener("visibilitychange", () => { if (!document.hidden) atualizar(); });   // volta das configurações do Android
-  // mantém a inscrição em dia (o navegador às vezes troca as chaves); uma vez por dia
-  if (ler("avisos", false) && ler("push", false) && Notification.permission === "granted" && Date.now() - ler("push-sync", 0) > 864e5)
-    inscreverPush().catch(() => {});
+  const reconferir = () => conferirParada().then(atualizar);
+  addEventListener("visibilitychange", () => { if (!document.hidden) reconferir(); });   // volta das configurações do Android
+  navigator.serviceWorker?.addEventListener("message", ev => { if (ev.data === "avisos-parados") reconferir(); });
+  navigator.serviceWorker?.startMessages?.();
+  // mantém a inscrição em dia (o navegador às vezes troca as chaves); uma vez por dia, e nunca antes de conferir
+  // se os avisos foram desligados pela notificação
+  reconferir().then(() => {
+    if (ler("avisos", false) && ler("push", false) && Notification.permission === "granted" && Date.now() - ler("push-sync", 0) > 864e5)
+      inscreverPush().catch(() => {});
+  });
   if (config.avisos?.telegram) { $("#lnkTelegram").href = config.avisos.telegram; $("#lnkTelegram").hidden = false; }
   let pedido = null;
   addEventListener("beforeinstallprompt", ev => { ev.preventDefault(); pedido = ev; $("#btnInstalar").hidden = false; atualizar(); });

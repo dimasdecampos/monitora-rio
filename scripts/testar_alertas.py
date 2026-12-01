@@ -73,7 +73,7 @@ for bacia in comum.bacias():
         ("continua em atenção: não repete",    at + 10, 10, [],             True),
         ("passa do alerta",                    al + 5,  10, ["🔴 alerta"],  True),
         ("3 cm abaixo do alerta: folga",       al - 3,  10, [],             True),
-        ("baixa para atenção",                 al - 8,  10, ["🟠 alerta"],  True),
+        ("baixa para atenção",                 al - 8,  10, ["🟠 atencao"],  True),
         ("3 cm abaixo da atenção: folga",      at - 3,  10, [],             True),
         ("abaixo da atenção",                  at - 20, 10, ["🟢 atencao"], True),
         ("sobe de novo, canais fora do ar",    at + 5,  10, ["🔴 atencao"], False),
@@ -101,7 +101,7 @@ for bacia in comum.bacias():
     # pico e descida: em cota, o rio subiu até um pico 4 h atrás e já baixou 20 cm → "começou a baixar", uma vez só
     pico_cm = al + 40
     forma[P] = lambda m: pico_cm - abs(m - 240) * 0.1 if m < 240 else pico_cm - (m - 240) * 0.1
-    for oque, esperado in [("passou do pico e baixa", {"📉 alerta"}), ("continua baixando: não repete", set())]:
+    for oque, esperado in [("passou do pico e baixa", {"📉 atencao"}), ("continua baixando: não repete", set())]:
         try:
             saiu, _ = rodada(bacia, P, pico_cm - 24, 10)
         except Exception as e:

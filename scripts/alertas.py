@@ -8,8 +8,9 @@ Avisa, em cada bacia, quando:
     ou, com a cidade abaixo da atenção, a régua do gatilho rio acima sobe muito (config previsao.gatilho);
   - a régua principal para de transmitir (repete a cada 24 h, ou 6 h se o rio estava em cota) e quando volta.
 Cada tipo de aviso se repete no máximo a cada 6–12 h.
-Cada aviso tem um nível (atenção, alerta, emergência, transbordamento); no Web Push, cada aparelho escolhe
-a partir de que nível quer ser avisado (o ntfy, o Telegram e o WhatsApp recebem tudo).
+No Web Push, cada aparelho escolhe a partir de que cota quer ser avisado. Quem escolhe "atenção" recebe tudo;
+quem escolhe uma cota mais alta recebe só o aviso de que o rio chegou a ela (ou passou), sem previsão, subida
+rio acima, descida nem régua sem dados. O ntfy, o Telegram e o WhatsApp recebem tudo.
 
 Variáveis de ambiente:
   NTFY_TOPIC                      prefixo dos tópicos do app ntfy: cada bacia avisa em <NTFY_TOPIC>-<bacia>
@@ -433,7 +434,8 @@ def verificar(bacia, mandar):
     def pode(chave, horas):
         return agora - estado["avisos"].get(chave, 0) >= horas * 3600
     def avisar(texto, chave=None, nivel="atencao"):
-        """nivel: a partir de que cota o aviso interessa (quem escolheu "a partir do alerta" não recebe os de atenção)."""
+        """nivel: só o aviso de que o rio chegou a uma cota leva o nível dela; todos os outros ficam em "atencao",
+        e assim só vão a quem escolheu receber tudo."""
         nonlocal falhas
         if mandar(cfg, texto, nivel if nivel in ORDEM_NIVEL else "atencao"):
             if chave: estado["avisos"][chave] = agora
@@ -477,16 +479,15 @@ def verificar(bacia, mandar):
             else:
                 titulo = f"📡 *{rio}: régua sem dados*"
             if avisar(f"{titulo}\n{nome(P)} parou de transmitir. {desde}\n"
-                      f"Enquanto isso, os avisos de nível ficam parados. Em caso de risco, Defesa Civil: 199.", "sem-dados", cota or "atencao"):
-                estado["sem_dados_avisado"] = cota or "atencao"   # nível do aviso, para o "voltou" ir às mesmas pessoas
+                      f"Enquanto isso, os avisos de nível ficam parados. Em caso de risco, Defesa Civil: 199.", "sem-dados"):
+                estado["sem_dados_avisado"] = True   # para avisar quando voltar
         gravar(); return falhas
     if not cid:   # a API falhou agora, mas a última leitura ainda é recente: espera a próxima rodada
         print(f"{bacia}: {nome(P)} sem resposta agora; última leitura ainda recente."); gravar(); return falhas
     estado["sem_dados_rodadas"] = 0
     estado["avisos"].pop("sem-dados", None)   # uma nova queda avisa logo, sem esperar 24 h
     nivel = cid[-1][1]; hora = cid[-1][0].astimezone(BRT).strftime("%H:%M")
-    nv_sd = estado.get("sem_dados_avisado")
-    if nv_sd and avisar(f"✅ *{rio}: régua voltou a transmitir*\n{nome(P)} em {br(nivel)} m às {hora}.", None, nv_sd):
+    if estado.get("sem_dados_avisado") and avisar(f"✅ *{rio}: régua voltou a transmitir*\n{nome(P)} em {br(nivel)} m às {hora}."):
         estado.pop("sem_dados_avisado")
     d3 = variacao(cid, 3)
     tend = "" if d3 is None else f", {'subindo' if d3 >= 5 else 'baixando' if d3 <= -5 else 'estável'} ({d3:+.0f} cm em 3 h)"
@@ -499,7 +500,7 @@ def verificar(bacia, mandar):
     if anterior and anterior in cot_p and (not atual or ordem.index(atual[0]) > ordem.index(anterior)) and nivel > cot_p[anterior] - 5:
         atual = (anterior, NOMES[anterior], cot_p[anterior])
     msg = None
-    nv_msg = anterior   # baixando: o nível anterior (quem foi avisado da subida fica sabendo da descida)
+    nv_msg = "atencao"   # descida vai só a quem recebe tudo; a chegada a uma cota mais alta leva o nível dela
     if atual and atual[0] != anterior and (not anterior or ordem.index(atual[0]) < ordem.index(anterior)):
         nv_msg = atual[0]
         msg = (f"🔴 *{rio}: {atual[1]}*\n{nome(P)} em *{br(nivel)} m* às {hora}{tend}.\nCota de {atual[1].lower()}: {br(atual[2])} m.")
@@ -547,7 +548,7 @@ def verificar(bacia, mandar):
     if rep:
         ch = s.get(rep["afluente"], []); at = EST[rep["afluente"]]["cotas_cm"].get("atencao")
         if ch and at and ch[-1][1] >= at and "alerta" in cot_p and nivel >= cot_p["alerta"] and pode("represa", 12):
-            avisar(f"⚠️ *Risco de represamento*\n{rep['nome']} em {br(ch[-1][1])} m com o {rio.replace('Rio ', '')} em {br(nivel)} m: a água pode represar perto da cidade.", "represa", "alerta")
+            avisar(f"⚠️ *Risco de represamento*\n{rep['nome']} em {br(ch[-1][1])} m com o {rio.replace('Rio ', '')} em {br(nivel)} m: a água pode represar perto da cidade.", "represa")
 
     # 4) previsão (só bacias com modelo)
     if cfg.get("previsao") and cot_p:
@@ -576,7 +577,7 @@ def verificar(bacia, mandar):
                 avisar(f"⏫ *{rio}: previsão do pico*\n{nome(P)} em {br(nivel)} m às {hora}{tend}. "
                        f"Deve parar de subir {quando}, perto de *{br(pico[2] * 100)} m*"
                        f"{f' (pode chegar a {br(hi)} m)' if hi > pico[2] * 100 + 5 else ''}.\n"
-                       f"Previsão pelas réguas rio acima e a chuva prevista; pode mudar se chover forte.", "pico", nv_cheia)
+                       f"Previsão pelas réguas rio acima e a chuva prevista; pode mudar se chover forte.", "pico")
         if r:
             try:
                 registrar_previsao(bacia, estado, modelo, cid, cot_p, r, agitado=bool(atual) or (p or 0) >= .1 or (d3 or 0) >= 5,
@@ -602,7 +603,7 @@ def verificar(bacia, mandar):
                 if p is not None: texto += f" Chance pelo modelo de chuva: {p*100:.0f}%."
             else:
                 texto = f"🌧️ *Previsão: {p*100:.0f}% de chance de {prox[1].lower()}*\nNas próximas 48 h, {nome(P)} pode chegar a {br(prox[2])} m (agora {br(nivel)} m). Chuva prevista na bacia: {f48:.0f} mm."
-            avisar(texto, "prev-" + prox[0], prox[0])
+            avisar(texto, "prev-" + prox[0])
 
     # 5) em cheia: o rio passou do pico e começou a baixar (uma vez por pico)
     nv_cheia = (atual[0] if atual else None) or estado.get("cota")
@@ -611,7 +612,7 @@ def verificar(bacia, mandar):
         t_max, v_max = max(janela, key=lambda x: x[1])
         if v_max - nivel >= 10 and d3 <= -5 and estado.get("pico_baixando") != t_max.timestamp() and pode("baixando", 6):
             if avisar(f"📉 *{rio} começou a baixar*\nPico de *{br(v_max)} m* às {t_max.astimezone(BRT):%H:%M}; "
-                      f"agora {br(nivel)} m às {hora} ({d3:+.0f} cm em 3 h).", "baixando", nv_cheia):
+                      f"agora {br(nivel)} m às {hora} ({d3:+.0f} cm em 3 h).", "baixando"):
                 estado["pico_baixando"] = t_max.timestamp()
 
     if os.environ.get("TESTE") == "1":
