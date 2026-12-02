@@ -53,6 +53,11 @@
 addEventListener("error", e => { if (!window.__cidade) window.__erro = e.message || "não baixou " + (e.target?.src || "um arquivo").split("/").pop(); }, true);
 addEventListener("unhandledrejection", e => { if (!window.__cidade) window.__erro = String(e.reason?.message || e.reason); });
 </script>
-<script type="module" src="main.js" onerror="window.__erro = 'não baixou a maquete ou a biblioteca 3D'"></script>
+<script src="../acesso.js"></script>
+<script type="module">
+// só o administrador logado vê a maquete (acesso.js); depois disso, monta a cena
+await Acesso.exigir();
+try { await import("./main.js"); } catch (e) { window.__erro = "não baixou a maquete ou a biblioteca 3D"; throw e; }
+</script>
 </body>
 </html>

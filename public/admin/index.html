@@ -100,26 +100,31 @@ code { font-size: 13px; }
 #pStatus.erro { color: var(--over); font-weight: 600; }
 .pleg { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); }
 .pleg span { display: inline-flex; align-items: center; gap: 6px; }
+.avisos-adm th, .avisos-adm td { text-align: left; white-space: normal; vertical-align: top; }
+.avisos-adm td:last-child, .avisos-adm th:last-child { text-align: right; white-space: nowrap; }
+.avisos-adm .eu { font-size: 12px; font-weight: 600; color: var(--hit); }
 .pleg i { width: 18px; height: 6px; border-radius: 3px; background: var(--c); display: inline-block; }
 </style>
 </head>
 <body>
 
-<div class="wrap">
-  <div class="topo"><b>Admin · Monitor dos Rios</b><a href="../">Voltar ao site</a></div>
+<div class="wrap" id="conteudo" hidden>
+  <div class="topo"><b>Admin · Monitor dos Rios</b><span style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap"><span id="quem" class="nota"></span><button class="btn" id="sair" type="button">Sair</button><a href="../">Voltar ao site</a></span></div>
+
+  <section id="avisosAdm">
+    <div class="cab">
+      <div><h2>Avisos no celular</h2><p class="nota">Aparelhos inscritos nos avisos (Web Push). Cada um escolheu a partir de que cota quer ser avisado e se quer a previsão (experimental). Remover tira o aparelho da lista; para voltar, a pessoa liga os avisos de novo no painel. Ntfy, Telegram e WhatsApp recebem tudo e não aparecem aqui.</p></div>
+      <button class="btn" id="aAtualizar" type="button">Atualizar</button>
+    </div>
+    <div class="painel"><p id="aResumo" style="margin: 0">Carregando…</p></div>
+    <div class="painel tabela"><table id="tAvisos" class="avisos-adm"><tbody><tr><td>Carregando…</td></tr></tbody></table></div>
+  </section>
 
   <section id="pontos">
     <div class="cab">
       <div><h2>Até onde a água chegou</h2><p class="nota">Informe o nível da régua da Passarela e toque no mapa no lugar até onde a água chega com ele (ou use "Marcar onde estou", na beira da água). Cada ponto refina a mancha: a mancha vai do rio até o ponto, sem passar dele; pontos vizinhos do mesmo lado (até uns 200 m) se ligam. Onde só há marca de nível baixo, os níveis mais altos seguem os vizinhos. Arraste um ponto para ajustar; toque nele para mudar o nível ou apagar. Grava sozinho.</p></div>
     </div>
     <div class="painel controles">
-      <div class="pbarra" id="pEntrar">
-        <label for="pSenha">Senha</label>
-        <input type="password" id="pSenha" autocomplete="current-password" placeholder="senha da /admin">
-        <label style="text-transform: none; letter-spacing: 0; font-weight: 500"><input type="checkbox" id="pLembrar"> lembrar neste aparelho</label>
-        <button class="btn forte" id="pEntrarBtn" type="button">Entrar</button>
-        <span id="pMsgSenha" role="status" style="font-size: 13.5px; font-weight: 600"></span>
-      </div>
       <div class="pbarra">
         <label for="pCm">Nível do ponto</label>
         <input type="number" id="pCm" step="0.01" min="0" max="20" inputmode="decimal"> m
@@ -217,7 +222,9 @@ code { font-size: 13px; }
 <div id="dica" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="acesso.js"></script>
 <script>
+function iniciarAdmin() {
 const COR = { best_match: "--m1", ecmwf_ifs025: "--m2", gfs_seamless: "--m3", icon_seamless: "--m4", gem_global: "--m5", meteofrance_seamless: "--m6", jma_seamless: "--m7", cma_grapes_global: "--m8" };
 const CURTO = { best_match: "Padrão (site)", ecmwf_ifs025: "ECMWF", gfs_seamless: "GFS", icon_seamless: "ICON", gem_global: "GEM", meteofrance_seamless: "Météo-France", jma_seamless: "JMA", cma_grapes_global: "CMA" };
 const PERIODOS = [
@@ -356,13 +363,11 @@ fetch("chuva.json").then(r => r.json()).then(d => {
 });
 
 // ---- robô de previsões (Supabase: só o resumo, sem dados pessoais)
-const SUPABASE = "https://smlhkifwlbqsvfsixkvo.supabase.co", CHAVE = "sb_publishable_FvMdZ86fu1QYZ1HLEfMmwg_awn-6rhu";
+const rpc = Acesso.rpc;   // chama o banco como o administrador logado (acesso.js)
 async function robo() {
   const el = document.getElementById("tRobo");
   try {
-    const r = await fetch(`${SUPABASE}/rest/v1/rpc/monitora_previsoes_resumo`, { method: "POST", headers: { apikey: CHAVE, "Content-Type": "application/json" }, body: "{}" });
-    if (!r.ok) throw new Error(`Supabase respondeu ${r.status}`);
-    const ls = await r.json(), agora = Date.now();
+    const ls = await rpc("monitora_previsoes_resumo"), agora = Date.now();
     const quando = t => { const m = Math.round((agora - new Date(t)) / 6e4); return m < 60 ? `há ${m} min` : m < 2880 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} dias`; };
     const hora = t => new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     let h = `<thead><tr><th>Rio</th><th>Situação</th><th>Última previsão</th><th>Leitura usada</th><th>Nível</th><th>Últimas 24 h</th><th>Total</th></tr></thead><tbody>`;
@@ -382,10 +387,9 @@ const real = { rio: "paraitinga", regs: [], i: null, grafico: null };
 const hhmm = t => new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 async function carregarReal() {
   try {
-    const r = await fetch(`${SUPABASE}/rest/v1/rpc/monitora_previsoes_linhas`, { method: "POST", headers: { apikey: CHAVE, "Content-Type": "application/json" }, body: JSON.stringify({ p_bacia: real.rio, p_desde: "2026-11-26T00:00:00Z" }) });
-    if (!r.ok) throw new Error(`Supabase respondeu ${r.status}`);
+    const linhas = await rpc("monitora_previsoes_linhas", { p_bacia: real.rio, p_desde: "2026-11-26T00:00:00Z" });
     const ultimaAntes = real.i === real.regs.length - 1;
-    real.regs = (await r.json()).map(l => ({ t: new Date(l.leitura_em).getTime(), y: l.nivel_cm / 100, linha: l.linha || [] }));
+    real.regs = linhas.map(l => ({ t: new Date(l.leitura_em).getTime(), y: l.nivel_cm / 100, linha: l.linha || [] }));
     const qual = document.getElementById("qual");
     qual.max = Math.max(0, real.regs.length - 1);
     if (real.i == null || ultimaAntes || real.i >= real.regs.length) real.i = real.regs.length - 1;   // acompanha a mais nova
@@ -435,18 +439,12 @@ carregarReal(); setInterval(carregarReal, 5 * 60e3);
 
 // ---- até onde a água chegou: pontos observados (Supabase: monitora_ruas, nomes "Ponto · …"; scripts/supabase/monitora_ruas.sql)
 // Cada ponto é (lugar, nível da régua em que a água chega ali). A mancha vai do centro do rio até os pontos, sem passar deles.
-const PT = { bacia: "paraitinga", senha: "", ok: false, mapa: null, pontos: new Map(), rio: [], linhas: null, ver: 440, agora: null,
+const PT = { bacia: "paraitinga", ok: true, mapa: null, pontos: new Map(), rio: [], linhas: null, ver: 440, agora: null,
              pend: { salvar: new Map(), apagar: new Set() }, ultimos: [], timer: null };
 const CALHA = 18, BEIRA = 300, JUNTAR = 220, MESMO = 20, LARGURA = 12, FOLGA = 30;   // meia largura do rio (m), nível em que sai da calha (cm), distância (m) para ligar pontos vizinhos, para considerar o mesmo lugar, e meia largura da faixa de um ponto sozinho, e diferença (cm) para um vizinho contar como marca mais alta
 const LAT0 = -23.222, LON0 = -45.311, MLON = 111320 * Math.cos(LAT0 * Math.PI / 180);
 const xy = (lat, lon) => [(lon - LON0) * MLON, (lat - LAT0) * 111320];
 const ll = p => [LAT0 + p[1] / 111320, LON0 + p[0] / MLON];
-const rpc = async (f, dados) => {
-  const r = await fetch(`${SUPABASE}/rest/v1/rpc/${f}`, { method: "POST", headers: { apikey: CHAVE, "Content-Type": "application/json" }, body: JSON.stringify(dados) });
-  const txt = await r.text();
-  if (!r.ok) { let m = txt; try { m = JSON.parse(txt).message || txt; } catch {} throw new Error(r.status === 404 ? "falta criar as tabelas (scripts/supabase/monitora_ruas.sql)" : m); }
-  return txt ? JSON.parse(txt) : null;
-};
 const status = (t, erro) => { const s = document.getElementById("pStatus"); s.textContent = t; s.classList.toggle("erro", !!erro); };
 const escH = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const mt = cm => fmt(cm / 100, 2) + " m";
@@ -580,7 +578,6 @@ function por(p) {   // cria o marcador de um ponto
   PT.pontos.set(p.nome, p);
 }
 function abrir(p) {
-  if (!PT.ok) { status("Entre com a senha para mudar os pontos.", true); return; }
   const d = document.createElement("div");
   d.innerHTML = `<div style="display:grid;gap:6px;min-width:190px">
     <label>Nível <input type="number" step="0.01" value="${(p.cm / 100).toFixed(2)}" style="width:80px"> m</label>
@@ -598,7 +595,6 @@ function apagar(p) {
   desenharAgua(); legenda(); agendar();
 }
 function novoPonto(lat, lon, obs) {
-  if (!PT.ok) { status("Entre com a senha para marcar pontos.", true); return; }
   const cm = lerCm(document.getElementById("pCm").value);
   if (cm == null) { status("Informe o nível do ponto, em metros (ex.: 4,40).", true); return; }
   const p = { nome: `Ponto · ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, cm, lat: +lat.toFixed(6), lon: +lon.toFixed(6), obs: obs || "" };
@@ -613,7 +609,7 @@ async function salvar() {
   PT.pend = { salvar: new Map(), apagar: new Set() };
   status("Salvando…");
   try {
-    await rpc("monitora_ruas_lote", { p_senha: PT.senha, p_bacia: PT.bacia, p_salvar: enviar, p_apagar: tirar });
+    await rpc("monitora_ruas_lote", { p_bacia: PT.bacia, p_salvar: enviar, p_apagar: tirar });
     status(`Salvo às ${new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · ${PT.pontos.size} ${PT.pontos.size === 1 ? "ponto" : "pontos"}`);
   } catch (e) {   // devolve à fila para tentar de novo
     for (const r of enviar) if (!PT.pend.apagar.has(r.nome) && PT.pontos.has(r.nome)) PT.pend.salvar.set(r.nome, PT.pontos.get(r.nome));
@@ -632,27 +628,6 @@ async function lerRegua() {
   return Math.round(+ls.at(-1).value);
 }
 
-async function entrar(senha, silencioso) {
-  const msg = document.getElementById("pMsgSenha"), btn = document.getElementById("pEntrarBtn");
-  const aviso = (t, erro) => { msg.textContent = t; msg.style.color = erro ? "var(--over)" : "var(--muted)"; };
-  if (!silencioso && !senha) { aviso("Digite a senha.", true); return; }
-  if (!silencioso) { aviso("Conferindo…"); btn.disabled = true; }
-  try {
-    if (!await rpc("monitora_admin_ok", { p_senha: senha })) {
-      if (!silencioso) aviso("Senha não confere. Se ainda não definiu, rode no Supabase o insert do começo de monitora_ruas.sql.", true);
-      return;
-    }
-    aviso("");
-    PT.senha = senha; PT.ok = true;
-    try { if (document.getElementById("pLembrar").checked) localStorage.setItem("admin-senha", senha); } catch {}
-    document.getElementById("pEntrar").hidden = true;
-    for (const p of [...PT.pontos.values()]) por(p);   // agora podem ser arrastados
-    status("Pronto. Informe o nível e toque no mapa onde a água chega.");
-  } catch (e) { aviso(`Não foi possível conferir a senha (${e.message}).`, true); }
-  finally { btn.disabled = false; }
-}
-document.getElementById("pEntrarBtn").onclick = () => entrar(document.getElementById("pSenha").value);
-document.getElementById("pSenha").addEventListener("keydown", e => { if (e.key === "Enter") entrar(e.target.value); });
 document.getElementById("pVer").addEventListener("input", e => verNivel(+e.target.value));
 document.getElementById("pCm").addEventListener("change", e => { const cm = lerCm(e.target.value); if (cm != null) verNivel(cm); });
 document.getElementById("pAgora").onclick = async () => {
@@ -660,7 +635,6 @@ document.getElementById("pAgora").onclick = async () => {
 };
 document.getElementById("pDesfazer").onclick = () => { const p = PT.pontos.get(PT.ultimos.at(-1)); if (p) apagar(p); };
 document.getElementById("pGps").onclick = () => {
-  if (!PT.ok) { status("Entre com a senha para marcar pontos.", true); return; }
   if (!navigator.geolocation) { status("Este aparelho não informa a posição.", true); return; }
   status("Pegando a posição…");
   navigator.geolocation.getCurrentPosition(g => {
@@ -684,7 +658,7 @@ async function iniciarPontos() {
   L.control.layers({ "Satélite": sat, "Ruas": ruas }, null, { collapsed: false }).addTo(PT.mapa);
   const pane = PT.mapa.createPane("agua"); pane.style.zIndex = 350; pane.style.pointerEvents = "none";
   L.circleMarker([-23.2227, -45.3121], { radius: 6, color: "#fff", weight: 2, fillColor: cor("--accent"), fillOpacity: 1 }).addTo(PT.mapa).bindTooltip("Régua da Passarela");
-  PT.mapa.on("click", e => { if (PT.ok) novoPonto(e.latlng.lat, e.latlng.lng); else status("Entre com a senha para marcar pontos.", true); });
+  PT.mapa.on("click", e => novoPonto(e.latlng.lat, e.latlng.lng));
 
   const niveis = document.getElementById("pNiveis");
   for (const n of (impactos?.niveis || []).filter(n => n.cm >= BEIRA).sort((a, b) => a.cm - b.cm)) {
@@ -698,12 +672,75 @@ async function iniciarPontos() {
   } catch (e) { erroLeitura = `Não foi possível ler o Supabase: ${e.message}.`; }
   try { nivelDoPonto(await lerRegua()); } catch { nivelDoPonto(440); }
   legenda();
-  let lembrada = null; try { lembrada = localStorage.getItem("admin-senha"); } catch {}
-  if (lembrada) { document.getElementById("pLembrar").checked = true; await entrar(lembrada, true); }
   if (erroLeitura) status(erroLeitura, true);
-  else if (!PT.ok) status("Entre com a senha para marcar pontos.");
+  else status("Pronto. Informe o nível e toque no mapa onde a água chega.");
 }
+// ---- avisos no celular: quem recebe o quê (Supabase: monitora_admin_inscritos), com remoção
+const NOME_NIVEL = { atencao: "Atenção", alerta: "Alerta", emergencia: "Emergência", extravasamento: "Transbordamento" };
+const ORDEM_NIVEL = ["atencao", "alerta", "emergencia", "extravasamento"];
+const NOME_RIO = { paraitinga: "Paraitinga", paraibuna: "Paraibuna" };
+const aparelho = h => /googleapis/.test(h) ? "Android / Chrome" : /apple/.test(h) ? "iPhone / Safari" : /mozilla/.test(h) ? "Firefox" : /windows/.test(h) ? "Edge / Windows" : h;
+function recebe(i) {
+  const n = (NOME_NIVEL[i.nivel] || i.nivel).toLowerCase();
+  const base = i.nivel === "atencao" ? "Tudo: chegada a cada cota, descida, água subindo rio acima, começou a baixar, represamento e régua sem dados"
+    : i.nivel === "extravasamento" ? "Só a chegada ao transbordamento e a descida abaixo dele"
+    : `Só a chegada e a descida abaixo de cada cota de ${n} para cima`;
+  return base + (i.previsao ? (i.nivel === "atencao" ? "; previsão (experimental)" : `; previsão (experimental) de ${n} para cima`) : "");
+}
+// identificador (sha256 do endereço) do aparelho que está com esta página aberta, para marcá-lo na lista
+async function meuId() {
+  try {
+    const sub = await (await navigator.serviceWorker?.getRegistration?.())?.pushManager?.getSubscription?.();
+    if (!sub) return null;
+    return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint)))].map(x => x.toString(16).padStart(2, "0")).join("");
+  } catch { return null; }
+}
+async function avisosAdm() {
+  const resumo = document.getElementById("aResumo"), tabela = document.getElementById("tAvisos");
+  try {
+    const [lista, eu] = await Promise.all([rpc("monitora_admin_inscritos"), meuId()]);
+    const rios = [...new Set(lista.map(i => i.bacia))];
+    resumo.innerHTML = lista.length
+      ? `<b>${lista.length}</b> ${lista.length === 1 ? "aparelho recebe" : "aparelhos recebem"} avisos. ` + rios.map(r => {
+          const l = lista.filter(i => i.bacia === r), partes = ORDEM_NIVEL.map(n => [n, l.filter(i => i.nivel === n).length]).filter(([, c]) => c)
+            .map(([n, c]) => `${c} a partir de ${NOME_NIVEL[n].toLowerCase()}`);
+          const prev = l.filter(i => i.previsao).length;
+          return `<b>${escH(NOME_RIO[r] || r)}</b>: ${l.length} (${partes.join(", ")}${prev ? `; ${prev} com previsão` : ""})`;
+        }).join(" · ")
+      : "Ninguém está inscrito nos avisos.";
+    const desde = t => new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
+    tabela.innerHTML = lista.length
+      ? `<thead><tr><th>Rio</th><th>Aparelho</th><th>Desde</th><th>A partir de</th><th>O que recebe</th><th></th></tr></thead><tbody>` + lista.map(i => `<tr>
+          <td>${escH(NOME_RIO[i.bacia] || i.bacia)}</td>
+          <td>${escH(aparelho(i.servico))}${i.id === eu ? `<br><span class="eu">este aparelho</span>` : ""}</td>
+          <td>${desde(i.criado)}</td><td>${escH(NOME_NIVEL[i.nivel] || i.nivel)}</td><td>${escH(recebe(i))}</td>
+          <td><button class="btn" type="button" data-id="${escH(i.id)}" data-bacia="${escH(i.bacia)}">Remover</button></td></tr>`).join("") + "</tbody>"
+      : `<tbody><tr><td>Nenhum aparelho inscrito.</td></tr></tbody>`;
+  } catch (e) {
+    resumo.textContent = `Não foi possível ler os avisos (${e.message}).`;
+  }
+}
+document.getElementById("aAtualizar").onclick = avisosAdm;
+document.getElementById("tAvisos").onclick = async ev => {   // remover pede um segundo toque, sem janela de confirmação
+  const b = ev.target.closest("button[data-id]"); if (!b) return;
+  if (b.dataset.pronto !== "1") {
+    b.dataset.pronto = "1"; b.textContent = "Confirmar remoção"; b.classList.add("forte");
+    setTimeout(() => { if (b.isConnected && !b.disabled) { b.dataset.pronto = ""; b.textContent = "Remover"; b.classList.remove("forte"); } }, 5000);
+    return;
+  }
+  b.disabled = true; b.textContent = "Removendo…";
+  try { await rpc("monitora_admin_remover", { p_id: b.dataset.id, p_bacia: b.dataset.bacia }); }
+  catch (e) { document.getElementById("aResumo").textContent = `Não foi possível remover (${e.message}).`; return; }
+  avisosAdm();
+};
+avisosAdm();
+document.getElementById("sair").onclick = Acesso.sair;
+try { localStorage.removeItem("admin-senha"); } catch {}   // a senha antiga, lembrada neste aparelho, não existe mais
+
 iniciarPontos();
+}
+// a tela só aparece depois que o banco confirma que é o administrador (acesso.js)
+Acesso.exigir().then(email => { document.getElementById("quem").textContent = email; document.getElementById("conteudo").hidden = false; iniciarAdmin(); });
 </script>
 </body>
 </html>

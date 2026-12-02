@@ -486,8 +486,16 @@ ou desliga a região.
   menos de ~220 m (ao longo do rio) se ligam, e abaixo do nível marcado ela recua proporcionalmente até a
   calha (3,00 m). Onde só há marca baixa (30 cm ou mais abaixo dos vizinhos ligados), os níveis acima dela
   seguem a linha dos vizinhos. Os pontos ficam no
-  Supabase (tabela `monitora_ruas`, nomes `Ponto · …`; SQL em `scripts/supabase/monitora_ruas.sql`), com a
-  senha da /admin. O mapa "O que alaga" do painel ainda usa o `impactos.json`.
+  Supabase (tabela `monitora_ruas`, nomes `Ponto · …`; SQL em `scripts/supabase/monitora_ruas.sql`); só o
+  administrador logado grava. O mapa "O que alaga" do painel ainda usa o `impactos.json`.
+- **Acesso à /admin.** A página (e a maquete 3D em `/admin/maquete/`) só aparece depois do login com a conta
+  Google do administrador (`dimasrafting@gmail.com`), pelo Supabase Auth (`public/admin/acesso.js`). Não há
+  senha guardada: o banco confere o e-mail em `monitora_eh_admin()` e todas as funções da página recusam
+  quem não for ele (`scripts/supabase/monitora_admin_login.sql`). Os arquivos estáticos que o site já publica
+  (`chuva.json`, `city.json`) continuam públicos no repositório; o que fica protegido são os dados do banco. No
+  Supabase, o endereço `https://rio.slparaitinga.com/admin/` precisa estar em Authentication → URL Configuration →
+  Redirect URLs, senão o Google devolve para o outro site. A página lista os aparelhos inscritos nos avisos
+  (rio, aparelho, cota escolhida, previsão ligada, o que recebe) e permite remover um deles.
 - `public/<bacia>/estatisticas.json` (gerado por `scripts/estatisticas.py`, para a régua
   principal de cada bacia): frequência de cheias por mês, tempo para baixar depois do pico
   e, no Paraitinga, chuva × subida do rio por umidade do solo.
@@ -603,7 +611,7 @@ scripts/
   alertas.py               robô de avisos (ntfy, Telegram, WhatsApp)
   testar_previsao.py       confere se o painel e o robô calculam a mesma chance de cheia
   testar_alertas.py        cheia simulada: o robô manda um aviso por mudança de cota, sem repetir
-  supabase/                SQL do Web Push (monitora_push.sql), do disparo dos robôs (monitora_disparo.sql) e das ruas que alagam (monitora_ruas.sql)
+  supabase/                SQL do Web Push (monitora_push.sql), do disparo dos robôs (monitora_disparo.sql) e das ruas que alagam (monitora_ruas.sql) e do login da /admin (monitora_admin_login.sql)
   montar_site.py           copia os modelos para cada bacia e confere as configurações
   baixar_chuva_era5.py     chuva estimada (ERA5) nos pontos de uma bacia, para chuva × subida
   modelo_cheias/           previsão: chuva (ERA5, previsões arquivadas), vento e CAPE (testes), treino e testes (testar_ideias.py: o que já foi tentado)
