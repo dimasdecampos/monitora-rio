@@ -10,7 +10,7 @@ Avisa, em cada bacia, quando:
 Cada tipo de aviso se repete no máximo a cada 6–12 h.
 No Web Push, cada aparelho escolhe a partir de que cota quer ser avisado. Quem escolhe "atenção" recebe os avisos
 de cota, subida rio acima, descida e régua sem dados; quem escolhe uma cota mais alta recebe só o aviso de que o rio
-chegou a ela (ou passou). A previsão (chance de chegar a uma cota, previsão do pico) é experimental: só vai a quem
+chegou a ela (ou passou) e o de que baixou dela. A previsão (chance de chegar a uma cota, previsão do pico) é experimental: só vai a quem
 ligou a opção "avisos de previsão" no painel, e só sobre cotas do nível que escolheu para cima. O ntfy, o Telegram
 e o WhatsApp recebem tudo.
 
@@ -504,13 +504,15 @@ def verificar(bacia, mandar):
     if anterior and anterior in cot_p and (not atual or ordem.index(atual[0]) > ordem.index(anterior)) and nivel > cot_p[anterior] - 5:
         atual = (anterior, NOMES[anterior], cot_p[anterior])
     msg = None
-    nv_msg = "atencao"   # descida vai só a quem recebe tudo; a chegada a uma cota mais alta leva o nível dela
+    nv_msg = "atencao"   # chegada a uma cota leva o nível dela; descida, o da cota que o rio deixou
     if atual and atual[0] != anterior and (not anterior or ordem.index(atual[0]) < ordem.index(anterior)):
         nv_msg = atual[0]
         msg = (f"🔴 *{rio}: {atual[1]}*\n{nome(P)} em *{br(nivel)} m* às {hora}{tend}.\nCota de {atual[1].lower()}: {br(atual[2])} m.")
     elif anterior and not atual:
+        nv_msg = anterior
         msg = f"🟢 *{rio} abaixo da atenção*\n{nome(P)} em {br(nivel)} m às {hora}{tend}."
     elif atual and anterior and atual[0] != anterior:
+        nv_msg = anterior
         msg = f"🟠 *{rio} baixando: {atual[1]}*\n{nome(P)} em {br(nivel)} m às {hora}{tend}."
     if msg is None or avisar(msg, None, nv_msg):   # se o aviso não chegou, a mudança de cota é avisada de novo na próxima rodada
         estado["cota"] = atual[0] if atual else None

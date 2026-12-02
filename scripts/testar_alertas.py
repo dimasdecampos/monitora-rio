@@ -73,7 +73,7 @@ for bacia in comum.bacias():
         ("continua em atenção: não repete",    at + 10, 10, [],             True),
         ("passa do alerta",                    al + 5,  10, ["🔴 alerta"],  True),
         ("3 cm abaixo do alerta: folga",       al - 3,  10, [],             True),
-        ("baixa para atenção",                 al - 8,  10, ["🟠 atencao"],  True),
+        ("baixa para atenção",                 al - 8,  10, ["🟠 alerta"],   True),
         ("3 cm abaixo da atenção: folga",      at - 3,  10, [],             True),
         ("abaixo da atenção",                  at - 20, 10, ["🟢 atencao"], True),
         ("sobe de novo, canais fora do ar",    at + 5,  10, ["🔴 atencao"], False),
