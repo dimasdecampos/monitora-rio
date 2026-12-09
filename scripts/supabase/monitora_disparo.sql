@@ -19,7 +19,9 @@ begin
   if p_workflow not in ('alertas.yml', 'site.yml') then
     raise exception 'workflow não permitido: %', p_workflow;
   end if;
-  select decrypted_secret into v_token from vault.decrypted_secrets where name = 'monitora_github_token' limit 1;
+  -- btrim: token colado com quebra de linha (\r\n do Windows) quebra o cabeçalho e o GitHub responde
+  -- 400 "Problems parsing JSON" (aconteceu de 04 a 09/12/2026)
+  select btrim(decrypted_secret, E' \t\r\n') into v_token from vault.decrypted_secrets where name = 'monitora_github_token' limit 1;
   if v_token is null then
     return;   -- token ainda não cadastrado
   end if;
@@ -40,5 +42,6 @@ revoke all on function public.monitora_disparar(text) from public, anon, authent
 select cron.schedule('monitora-alertas', '*/10 * * * *', $$select public.monitora_disparar('alertas.yml')$$);
 select cron.schedule('monitora-site', '20 9 * * *', $$select public.monitora_disparar('site.yml')$$);
 
--- Conferir se as chamadas estão chegando ao GitHub (204 = ok; 401 = token errado; 404 = token sem acesso ao repositório):
+-- Conferir se as chamadas estão chegando ao GitHub (204 = ok; 401 = token errado; 404 = token sem acesso ao repositório;
+-- 400 "Problems parsing JSON" = cabeçalho quebrado, veja o btrim acima):
 --   select created, status_code, left(content::text, 200) from net._http_response order by created desc limit 10;
