@@ -584,6 +584,18 @@ Para ligar (uma vez):
 Para trocar o token vencido: `select vault.update_secret(id, '<novo token>') from vault.secrets where name = 'monitora_github_token';`.
 Ligue também o vigia (healthchecks.io, em *Avisos*): é ele que avisa por e-mail se as rodadas pararem ou atrasarem.
 
+**Vigia no Supabase** (`scripts/supabase/monitora_vigia.sql`): a cada 15 min confere se o disparo está dando certo
+e se cada bacia gravou previsão nas últimas 2 h, e avisa no tópico ntfy `<NTFY_TOPIC>-admin` (a cada 12 h enquanto
+durar, e quando volta ao normal). Roda no Supabase para avisar justamente quando o GitHub não roda: de 04 a 09/12/2026
+o disparo respondeu 400 e ninguém percebeu. Para ligar: rode `monitora_disparo.sql` de novo (ele passa a anotar cada
+chamada), depois `monitora_vigia.sql`, e numa consulta separada
+`select vault.create_secret('<o mesmo valor do segredo NTFY_TOPIC>', 'monitora_ntfy_topico');`.
+Teste na mão: `select public.monitora_vigiar();` devolve o que achou (`ok` se nada).
+
+Cada previsão gravada (`monitora_previsao.dados`) leva também `versoes` (data de cada parte do modelo, resumo do
+arquivo e commit do robô) e `faltou` (régua que deixou de fora a linha rio acima ou a cascata, e por quê). A /admin
+mostra os dois na tabela do robô.
+
 ## Estrutura do projeto
 
 ```

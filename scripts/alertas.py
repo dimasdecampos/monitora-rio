@@ -27,7 +27,7 @@ Sem nenhum canal configurado, só mostra as mensagens (modo de teste).
 
 Uso: python scripts/alertas.py [--bacia paraitinga]
 """
-import argparse, html, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
+import argparse, hashlib, html, json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -214,6 +214,31 @@ def entradas_cascata(pas, est, barro, jacui, agora=None):
         c[k] = [valor_antes(s_, h) for h in range(n + 1)]
         if any(v is None for v in c[k]): return None
     return c
+
+
+def faltas(pares, agora=None):
+    """Por que entradas_rio_acima ou entradas_cascata deram None: uma frase por régua com problema, com as mesmas
+    regras delas (leitura de até 2 h atrás e as leituras de h horas antes). pares = [(código, série, horas)]."""
+    agora = agora or datetime.now(timezone.utc); out = []
+    for cod, s_, hs in pares:
+        if not s_: out.append(f"{cod}: sem leituras"); continue
+        atraso = (agora - s_[-1][0]).total_seconds() / 3600
+        if atraso > 2: out.append(f"{cod}: última leitura há {atraso:.0f} h"); continue
+        sem = [h for h in hs if valor_antes(s_, h) is None]
+        if sem: out.append(f"{cod}: sem a leitura de {', '.join(map(str, sem))} h antes")
+    return out
+
+
+def versoes_modelo(modelo):
+    """Versão de cada parte do modelo em uso, gravada com a previsão para separar o antes e o depois de cada mudança.
+    A faixa de rio alto não tem data própria: o resumo do arquivo e o commit do robô mudam com ela."""
+    p = modelo.get("passarela") or {}; ra = p.get("rio_acima") or {}
+    v = {"chuva": modelo.get("versao"), "passarela": p.get("versao"), "rio_acima": ra.get("versao"),
+         "cascata": (ra.get("cascata") or {}).get("versao"),
+         "faixa_alto": True if ra and "alto" in ((ra.get("prazos") or [{}])[0].get("faixas") or {}) else None,
+         "arquivo": hashlib.sha256(json.dumps(modelo, sort_keys=True).encode()).hexdigest()[:10],
+         "commit": os.environ.get("GITHUB_SHA", "")[:7] or None}
+    return {k: x for k, x in v.items() if x is not None}
 
 
 def cascata_rio_acima(m, ca):
@@ -568,9 +593,17 @@ def verificar(bacia, mandar):
             p = chance(prox[2] - nivel)
             print(f"{bacia}: previsão {p*100:.0f}% de chegar a {prox[1]} ({br(prox[2])} m); chuva prevista 48 h {f48:.0f} mm")
         ra = modelo["passarela"].get("rio_acima")
-        if r and ra: r[2]["ra"] = entradas_rio_acima(cid, s.get(ra["estacao"]), s.get(ra["cunha"]))
+        if r: r[2]["faltou"] = {}   # régua que deixou de fora a linha rio acima ou a cascata (só para o registro)
+        if r and ra:
+            r[2]["ra"] = entradas_rio_acima(cid, s.get(ra["estacao"]), s.get(ra["cunha"]))
+            if not r[2]["ra"]:
+                r[2]["faltou"]["rio_acima"] = faltas([(P, cid, (0, 1, 3, 6)), (ra["estacao"], s.get(ra["estacao"]), (0, 3, 6, 12)),
+                                                      (ra["cunha"], s.get(ra["cunha"]), (0, 6, 12))])
         if r and ra and ra.get("cascata") and nivel > ra["cascata"]["nivel_cm"][0]:
             ce = ra["cascata"]["estacoes"]; r[2]["ca"] = entradas_cascata(cid, s.get(ce["E"]), s.get(ce["B"]), s.get(ce["J"]))
+            if not r[2]["ca"]:
+                r[2]["faltou"]["cascata"] = faltas([(P, cid, range(4)), (ce["E"], s.get(ce["E"]), range(7)),
+                                                    (ce["B"], s.get(ce["B"]), range(7)), (ce["J"], s.get(ce["J"]), range(13))])
         # em cheia (acima da atenção): até quando o rio sobe, pela linha das réguas rio acima
         nv_cheia = (atual[0] if atual else None) or anterior
         if nv_cheia and r and r[2].get("ra"):
@@ -644,6 +677,8 @@ def registrar_previsao(bacia, estado, modelo, serie, cotas, r, agitado, resumo=N
     i = tempo.index(t1.astimezone(BRT).strftime("%Y-%m-%dT%H:00")) if t1.astimezone(BRT).strftime("%Y-%m-%dT%H:00") in tempo else None
     dados = {
         "modelo": modelo.get("gerado") or modelo.get("versao"),
+        "versoes": versoes_modelo(modelo),
+        "faltou": ctx.get("faltou") or None,
         "entradas": {k: (round(ctx[k], 2) if isinstance(ctx[k], float) else ctx[k]) for k in ("versao", "dc6", "dc12", "p24", "p72", "api", "pluv")},
         "rio_acima": ctx.get("ra"),
         "cascata": ctx.get("ca"),

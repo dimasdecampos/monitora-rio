@@ -1,7 +1,7 @@
 -- Monitor dos Rios: login da /admin pelo e-mail do administrador (conta Google, pelo Supabase Auth).
 -- Substitui a senha compartilhada da /admin. Só o e-mail abaixo vê a tela e usa as funções desta página.
 -- Pode rodar de novo sem problema. Rodar depois de monitora_push.sql, monitora_niveis.sql, monitora_previsao_opcao.sql
--- e monitora_ruas.sql.
+-- e monitora_ruas.sql (e a PARTE 2 depois de monitora_disparo.sql e monitora_vigia.sql).
 --
 -- O projeto Supabase é compartilhado com outro site (que também usa o login do Supabase): nada aqui mexe em
 -- auth.users nem nas políticas dele; só funções com prefixo monitora_.
@@ -69,12 +69,19 @@ grant execute on function public.monitora_eh_admin(), public.monitora_admin_insc
 
 -- ---------------------------------------------------------------- PARTE 2
 -- previsões gravadas pelo robô: só o administrador logado lê (antes, qualquer um com a chave pública do site)
+-- faltou: régua que deixou de fora a linha rio acima ou a cascata na última previsão; versoes: partes do modelo em
+-- uso; vigia: o último problema achado por monitora_vigiar (monitora_vigia.sql), igual em todas as linhas
+drop function if exists public.monitora_previsoes_resumo();
 create or replace function public.monitora_previsoes_resumo()
-returns table (bacia text, ultima_feita timestamptz, ultima_leitura timestamptz, nivel_cm real, nas_24h bigint, total bigint)
+returns table (bacia text, ultima_feita timestamptz, ultima_leitura timestamptz, nivel_cm real, nas_24h bigint, total bigint,
+               faltou jsonb, versoes jsonb, vigia text)
 language sql stable security definer set search_path = '' as $$
   select p.bacia, max(p.feita_em), max(p.leitura_em),
          (array_agg(p.nivel_cm order by p.leitura_em desc))[1],
-         count(*) filter (where p.leitura_em > now() - interval '24 hours'), count(*)
+         count(*) filter (where p.leitura_em > now() - interval '24 hours'), count(*),
+         (array_agg(p.dados->'faltou' order by p.leitura_em desc))[1],
+         (array_agg(p.dados->'versoes' order by p.leitura_em desc))[1],
+         (select v.problema from public.monitora_vigia v where v.chave = 'robo')
   from public.monitora_previsao p where public.monitora_eh_admin() group by p.bacia order by p.bacia;
 $$;
 

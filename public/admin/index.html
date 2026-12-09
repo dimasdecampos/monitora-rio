@@ -370,11 +370,17 @@ async function robo() {
     const ls = await rpc("monitora_previsoes_resumo"), agora = Date.now();
     const quando = t => { const m = Math.round((agora - new Date(t)) / 6e4); return m < 60 ? `há ${m} min` : m < 2880 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} dias`; };
     const hora = t => new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    let h = `<thead><tr><th>Rio</th><th>Situação</th><th>Última previsão</th><th>Leitura usada</th><th>Nível</th><th>Últimas 24 h</th><th>Total</th></tr></thead><tbody>`;
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    // régua que deixou de fora a linha rio acima ou a cascata na última previsão
+    const faltou = f => !f ? "–" : Object.entries(f).map(([k, v]) => `${k === "cascata" ? "Cascata" : "Linha rio acima"}: ${v.length ? v.join("; ") : "entrada incompleta"}`).map(esc).join("<br>");
+    const versoes = v => !v ? "–" : esc(["rio_acima", "cascata", "chuva"].filter(k => v[k]).map(k => `${k.replace("_", " ")} ${v[k]}`).join(" · ") + (v.commit ? ` · ${v.commit}` : ""));
+    let h = `<thead><tr><th>Rio</th><th>Situação</th><th>Última previsão</th><th>Leitura usada</th><th>Nível</th><th>Últimas 24 h</th><th>Total</th><th>Ficou de fora</th><th>Modelo</th></tr></thead><tbody>`;
     for (const l of ls) {
       const min = (agora - new Date(l.ultima_feita)) / 6e4, ok = min < 90;
-      h += `<tr><td>${l.bacia[0].toUpperCase() + l.bacia.slice(1)}</td><td><span class="estado" style="--c: var(${ok ? "--hit" : "--over"})">${ok ? "Registrando" : "Parado"}</span></td><td>${quando(l.ultima_feita)}</td><td>${hora(l.ultima_leitura)}</td><td>${fmt(l.nivel_cm / 100, 2)} m</td><td>${l.nas_24h}</td><td>${l.total}</td></tr>`;
+      h += `<tr><td>${l.bacia[0].toUpperCase() + l.bacia.slice(1)}</td><td><span class="estado" style="--c: var(${ok ? "--hit" : "--over"})">${ok ? "Registrando" : "Parado"}</span></td><td>${quando(l.ultima_feita)}</td><td>${hora(l.ultima_leitura)}</td><td>${fmt(l.nivel_cm / 100, 2)} m</td><td>${l.nas_24h}</td><td>${l.total}</td><td>${faltou(l.faltou)}</td><td>${versoes(l.versoes)}</td></tr>`;
     }
+    const vigia = ls.length && ls[0].vigia;   // último problema achado pelo vigia no Supabase (monitora_vigia.sql)
+    if (vigia) h += `<tr><td colspan="9"><span class="estado" style="--c: var(--over)">Vigia</span> ${esc(vigia).replace(/\n/g, "<br>")}</td></tr>`;
     el.innerHTML = h + "</tbody>";
   } catch (e) {
     el.innerHTML = `<tbody><tr><td>Não foi possível consultar o Supabase (${e.message}). Tente recarregar a página.</td></tr></tbody>`;

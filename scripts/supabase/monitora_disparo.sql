@@ -11,6 +11,13 @@
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
 
+-- id de cada chamada ao GitHub, para o vigia (monitora_vigia.sql) achar a resposta dela em net._http_response
+-- (essa tabela do pg_net guarda as respostas de todas as chamadas do projeto, não só as nossas)
+create table if not exists public.monitora_disparo_log (
+  id bigint primary key, workflow text not null, criado timestamptz not null default now());
+alter table public.monitora_disparo_log enable row level security;
+revoke all on public.monitora_disparo_log from public, anon, authenticated;
+
 create or replace function public.monitora_disparar(p_workflow text)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -25,7 +32,7 @@ begin
   if v_token is null then
     return;   -- token ainda não cadastrado
   end if;
-  perform net.http_post(
+  insert into public.monitora_disparo_log (id, workflow) select net.http_post(
     url := 'https://api.github.com/repos/dimasdecampos/monitora-rio/actions/workflows/' || p_workflow || '/dispatches',
     headers := jsonb_build_object(
       'Authorization', 'Bearer ' || v_token,
@@ -33,7 +40,7 @@ begin
       'X-GitHub-Api-Version', '2022-11-28',
       'User-Agent', 'monitora-rio-supabase'),
     body := jsonb_build_object('ref', 'main'),
-    timeout_milliseconds := 10000);
+    timeout_milliseconds := 10000), p_workflow;
 end;
 $$;
 revoke all on function public.monitora_disparar(text) from public, anon, authenticated;
