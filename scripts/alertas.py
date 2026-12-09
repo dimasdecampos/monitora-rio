@@ -271,8 +271,8 @@ def trajetoria(modelo, serie, ctx, agora=None):
     S = lambda a, b: sum(media[max(0, a):max(0, b)])
     xa, xb, xs, xn = math.log1p(S(i - 24, i + 1)), math.log1p(S(i - 72, i + 1)), S(i - 720, i - 72) / 100, H0 / 100
     dc6 = ctx["dc6"] if "B" in ctx["versao"] and ctx["dc6"] is not None else 0
-    # não deixa a previsão abaixo do mínimo das últimas 72 h (o painel usa a mesma janela)
-    piso = max(0, min(v for t, v in serie if t >= t1 - timedelta(hours=72)) / 100 - .1)
+    # não deixa a previsão abaixo do mínimo dos últimos 7 dias (o painel usa a mesma janela)
+    piso = max(0, min(v for t, v in serie if t >= t1 - timedelta(hours=168)) / 100 - .1)
     hs, lo, md, hi = [], [], [], []
     for pz in tr["prazos"]:
         h = pz["h"]
@@ -482,10 +482,10 @@ def verificar(bacia, mandar):
         m_ra = (json.loads((comum.pasta(bacia) / cfg["previsao"]["modelo"]).read_text(encoding="utf-8")).get("passarela") or {}).get("rio_acima") or {}
         extras += [c for c in (m_ra.get("cascata") or {}).get("estacoes", {}).values() if c in EST]
     codigos = list(dict.fromkeys([P, *acima, *extras]))
-    # 74 h: a linha de previsão usa o mínimo das últimas 72 h (igual ao painel) e as réguas rio acima até 12 h antes
-    s = leituras_sibh([EST[c] for c in codigos if EST[c]["fonte"] == "spaguas"], horas=74)
+    # 170 h: a linha de previsão usa o mínimo dos últimos 7 dias (igual ao painel) e as réguas rio acima até 12 h antes
+    s = leituras_sibh([EST[c] for c in codigos if EST[c]["fonte"] == "spaguas"], horas=170)
     for c in codigos:
-        if EST[c]["fonte"] == "ana": s[c] = leituras_ana(c)
+        if EST[c]["fonte"] == "ana": s[c] = leituras_ana(c, horas=170 if c == P else 14)
 
     cid = s[P]; cot_p = {k: v for k, v in EST[P].get("cotas_cm", {}).items() if k in dict(COTAS)}
     # 0) régua principal sem dados: avisa (sem isso, quem segue o canal acharia que está tudo calmo)

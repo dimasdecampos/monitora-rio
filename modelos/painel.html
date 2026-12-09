@@ -1542,9 +1542,10 @@ function linhaPrevista(ultimo, cod = estado.estacao) {
   if (!m?.passarela?.trajetoria || !ref || !d || !REGUAS_CIDADE.includes(cod)) return null;
   // o modelo trabalha na régua principal: converte a variação para a régua mostrada
   const k = cod === P ? 1 : config.conversoes[cod][1];
-  // não deixa a previsão abaixo do mínimo das últimas 72 h (o robô de avisos usa a mesma janela)
+  // não deixa a previsão abaixo do mínimo dos últimos 7 dias (o robô de avisos usa a mesma janela). Com 72 h,
+  // depois de duas cheias seguidas o mínimo era o vale entre elas: a descida batia nele e virava um degrau reto
   const leituras = cache[cod]?.leituras || (cod === P ? rioAcima.dados[P] : null) || [];
-  const minimo = Math.min(...comNivel(leituras).filter(l => ms(l) >= ultimo.x - 72 * 36e5).map(l => l.nivel / 100), ultimo.y);
+  const minimo = Math.min(...comNivel(leituras).filter(l => ms(l) >= ultimo.x - 168 * 36e5).map(l => l.nivel / 100), ultimo.y);
   const i = d.tempo.indexOf(horaLocal(new Date(ref.t)));
   if (i < 720) return null;
   const f = m.fator_previsao, soma = (a, b) => d.media.slice(Math.max(0, a), Math.max(0, b)).reduce((s, v) => s + v, 0);
