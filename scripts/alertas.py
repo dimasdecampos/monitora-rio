@@ -8,11 +8,12 @@ Avisa, em cada bacia, quando:
     ou, com a cidade abaixo da atenção, a régua do gatilho rio acima sobe muito (config previsao.gatilho);
   - a régua principal para de transmitir (repete a cada 24 h, ou 6 h se o rio estava em cota) e quando volta.
 Cada tipo de aviso se repete no máximo a cada 6–12 h.
-No Web Push, cada aparelho escolhe a partir de que cota quer ser avisado. Quem escolhe "atenção" recebe os avisos
-de cota, subida rio acima, descida e régua sem dados; quem escolhe uma cota mais alta recebe só o aviso de que o rio
-chegou a ela (ou passou) e o de que baixou dela. A previsão (chance de chegar a uma cota, previsão do pico) é experimental: só vai a quem
+No Web Push, cada aparelho escolhe a partir de que cota quer ser avisado; sem escolha, vale "alerta" (padrão).
+Quem escolhe "atenção" recebe também a subida rio acima e a descida; quem escolhe uma cota mais alta recebe só o aviso
+de que o rio chegou a ela (ou passou), o de que baixou dela e o de represamento (a partir do alerta). Régua sem dados
+e "voltou a transmitir" nunca vão aos celulares. A previsão (chance de chegar a uma cota, previsão do pico) é experimental: só vai a quem
 ligou a opção "avisos de previsão" no painel, e só sobre cotas do nível que escolheu para cima. O ntfy, o Telegram
-e o WhatsApp recebem tudo.
+e o WhatsApp (canais do dono) recebem tudo, inclusive os avisos de régua sem dados.
 
 Variáveis de ambiente:
   NTFY_TOPIC                      prefixo dos tópicos do app ntfy: cada bacia avisa em <NTFY_TOPIC>-<bacia>
@@ -464,9 +465,10 @@ def verificar(bacia, mandar):
         return agora - estado["avisos"].get(chave, 0) >= horas * 3600
     def avisar(texto, chave=None, nivel="atencao"):
         """nivel: só o aviso de que o rio chegou a uma cota leva o nível dela; todos os outros ficam em "atencao",
-        e assim só vão a quem escolheu receber tudo. "previsao-<cota>": aviso de previsão, só a quem ligou a opção."""
+        e assim só vão a quem escolheu receber tudo. "previsao-<cota>": aviso de previsão, só a quem ligou a opção.
+        "tecnico": régua sem dados / voltou a transmitir; vai só aos canais do dono (ntfy, Telegram, WhatsApp), nunca aos celulares."""
         nonlocal falhas
-        if mandar(cfg, texto, nivel if nivel in ORDEM_NIVEL or nivel.startswith("previsao-") else "atencao"):
+        if mandar(cfg, texto, nivel if nivel in ORDEM_NIVEL or nivel == "tecnico" or nivel.startswith("previsao-") else "atencao"):
             if chave: estado["avisos"][chave] = agora
             return True
         falhas += 1; print(f"{bacia}: aviso não chegou por nenhum canal; tenta de novo na próxima rodada")
@@ -519,7 +521,7 @@ def verificar(bacia, mandar):
             else:
                 titulo = f"📡 *{rio}: régua sem dados*"
             if avisar(f"{titulo}\n{nome(P)} parou de transmitir. {desde}\n"
-                      f"Enquanto isso, os avisos de nível ficam parados. Em caso de risco, Defesa Civil: 199.", "sem-dados"):
+                      f"Enquanto isso, os avisos de nível ficam parados. Em caso de risco, Defesa Civil: 199.", "sem-dados", "tecnico"):
                 estado["sem_dados_avisado"] = True   # para avisar quando voltar
         gravar(); return falhas
     if not cid:   # a API falhou agora, mas a última leitura ainda é recente: espera a próxima rodada
@@ -528,7 +530,7 @@ def verificar(bacia, mandar):
     estado["avisos"].pop("sem-dados", None)   # uma nova queda avisa logo, sem esperar 24 h
     nivel = cid[-1][1]; hora = cid[-1][0].astimezone(BRT).strftime("%H:%M")
     if via_ana: hora += ", estimado pela régua da ANA"
-    if estado.get("sem_dados_avisado") and avisar(f"✅ *{rio}: régua voltou a transmitir*\n{nome(P)} em {br(nivel)} m às {hora}."):
+    if estado.get("sem_dados_avisado") and avisar(f"✅ *{rio}: régua voltou a transmitir*\n{nome(P)} em {br(nivel)} m às {hora}.", None, "tecnico"):
         estado.pop("sem_dados_avisado")
     d3 = variacao(cid, 3)
     tend = "" if d3 is None else f", {'subindo' if d3 >= 5 else 'baixando' if d3 <= -5 else 'estável'} ({d3:+.0f} cm em 3 h)"
@@ -580,10 +582,10 @@ def verificar(bacia, mandar):
             u = estado["rio_acima"][c].get("ultima")
             return f"{nome(c)} (última leitura: {datetime.fromtimestamp(u, BRT):%d/%m às %H:%M})" if u else f"{nome(c)} (sem leitura há dias)"
         if avisar(f"📡 *{rio}: sem dados rio acima*\nSem leitura há mais de {SEM_RIO_ACIMA_H} h: {', '.join(map(desde, paradas))}.\n"
-                  f"O aviso de água subindo ali fica parado. Os avisos de nível em {nome(P)} continuam."):
+                  f"O aviso de água subindo ali fica parado. Os avisos de nível em {nome(P)} continuam.", None, "tecnico"):
             for c in paradas:
                 estado["rio_acima"][c]["parada"] = True; estado["avisos"]["ra-parada-" + c] = agora
-    if voltaram and avisar(f"✅ *{rio}: voltou a transmitir rio acima*\n{', '.join(map(nome, voltaram))}."):
+    if voltaram and avisar(f"✅ *{rio}: voltou a transmitir rio acima*\n{', '.join(map(nome, voltaram))}.", None, "tecnico"):
         for c in voltaram: estado["rio_acima"][c]["parada"] = False
 
     # 3) represamento por um afluente que deságua logo abaixo da cidade
@@ -719,6 +721,7 @@ def supabase_rpc(funcao, dados):
 def enviar_push(cfg, m, link, nivel="atencao"):
     """Notificação no celular de quem ligou os avisos no painel/app (Web Push), mesmo com o app fechado.
     None se o canal não está configurado ou não há inscritos; True/False se chegou a alguém."""
+    if nivel == "tecnico": return None   # avisos técnicos (régua sem dados) não vão aos celulares
     token, pem = os.environ.get("MONITORA_PUSH_TOKEN"), os.environ.get("VAPID_PRIVATE_KEY")
     if not (token and pem): return None
     try:
@@ -730,8 +733,8 @@ def enviar_push(cfg, m, link, nivel="atencao"):
         inscritos = supabase_rpc("monitora_listar", {"p_token": token, "p_bacia": cfg["id"]}) or []
     except Exception as e:
         print("Web Push: falha ao ler os inscritos:", e); return False
-    # cada aparelho escolheu a partir de que nível quer aviso (sem a coluna no banco: recebe tudo)
-    pos = lambda n: ORDEM_NIVEL.index(n) if n in ORDEM_NIVEL else 0
+    # cada aparelho escolheu a partir de que nível quer aviso; sem escolha, vale "alerta" (o padrão do painel)
+    pos = lambda n: ORDEM_NIVEL.index(n if n in ORDEM_NIVEL else "alerta")
     # previsão ("previsao-<cota>") é experimental: só quem ligou a opção (sem a coluna no banco, ninguém recebe)
     previsao, nivel = nivel.startswith("previsao-"), nivel.removeprefix("previsao-")
     inscritos = [s for s in inscritos if pos(s.get("nivel")) <= pos(nivel) and (not previsao or s.get("previsao") is True)]

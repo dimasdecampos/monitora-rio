@@ -83,9 +83,9 @@ for bacia in comum.bacias():
         ("canais voltam: tenta de novo",       at + 5,  10, ["🔴 atencao"], True),
         ("já avisado: não repete",             at + 6,  10, [],             True),
         ("régua para (1ª rodada sem dados)",   None,   300, [],             True),
-        ("régua parada (2ª rodada): avisa",    None,    10, ["⚠ atencao"],  True),
+        ("régua parada (2ª rodada): avisa",    None,    10, ["⚠ tecnico"],  True),
         ("régua parada: não repete",           None,    10, [],             True),
-        ("régua volta",                        at + 6,  10, ["✅ atencao"], True),
+        ("régua volta",                        at + 6,  10, ["✅ tecnico"], True),
     ]
     for oque, nivel, minutos, esperado, funciona in passos:
         chega[0] = funciona
@@ -135,8 +135,8 @@ for bacia in comum.bacias():
         alertas.PASTA_ESTADO = Path(tempfile.mkdtemp(prefix="alertas-teste-"))
         niveis.clear(); niveis.update({c: 10 for c in EST}); c = acima[0]
         passos = [("tudo transmitindo", 10, 10, []), ("para (1ª rodada)", None, 600, []), ("2ª rodada", None, 10, []),
-                  ("3ª rodada: avisa", None, 10, ["📡 atencao"]), ("continua parada: não repete", None, 3000, []),
-                  ("voltou", 10, 10, ["✅ atencao"]), ("cai de novo na mesma semana", None, 600, []),
+                  ("3ª rodada: avisa", None, 10, ["📡 tecnico"]), ("continua parada: não repete", None, 3000, []),
+                  ("voltou", 10, 10, ["✅ tecnico"]), ("cai de novo na mesma semana", None, 600, []),
                   ("2ª", None, 10, []), ("3ª: não repete na semana", None, 10, [])]
         for oque, v, minutos, esperado in passos:
             niveis[c] = v
@@ -147,6 +147,12 @@ for bacia in comum.bacias():
 
 if not testadas:
     sys.exit("nenhuma bacia com cotas para testar")
+# avisos técnicos (régua sem dados) nunca vão aos celulares, mesmo com o Web Push configurado
+os.environ["MONITORA_PUSH_TOKEN"] = os.environ["VAPID_PRIVATE_KEY"] = "x"
+if alertas.enviar_push({"id": "teste"}, "📡 *x*\ny", "https://x/", "tecnico") is not None:
+    erros += 1; print("ERRO: aviso técnico foi para o Web Push")
+for k in ("MONITORA_PUSH_TOKEN", "VAPID_PRIVATE_KEY"): os.environ.pop(k)
+
 if erros:
     sys.exit(f"{erros} diferença(s) no robô de avisos")
 print("robô de avisos: ok")

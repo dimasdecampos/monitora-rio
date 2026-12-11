@@ -565,7 +565,7 @@
     <section class="stats" id="stats" aria-label="Números rápidos"></section>
     <section class="card avisos" id="cardAvisos" aria-labelledby="tituloAvisos">
       <h2 id="tituloAvisos">Receber avisos</h2>
-      <p class="sub" id="avisoTexto">Quando o rio passar de uma cota, a água subir rio acima ou a previsão indicar cheia.</p>
+      <p class="sub" id="avisoTexto">Aviso no celular quando o rio chegar a uma cota de cheia.</p>
       <fieldset class="nivel-avisos" id="nivelAvisos" hidden>
         <legend>Avisar a partir de</legend>
         <div id="nivelOpcoes"></div>
@@ -2887,9 +2887,12 @@ async function conferirParada() {
 const ORDEM_NIVEL = ["atencao", "alerta", "emergencia", "extravasamento"];
 const querPrevisao = () => ler("aviso-previsao", false) === true;   // avisos de previsão (experimentais): só se a pessoa ligar
 const opcoesAvisos = () => nivelAvisos() + (querPrevisao() ? "+previsao" : "");
+// padrão: alerta (só cheia de verdade); quem quer mais avisos escolhe "atenção", quem quer menos, uma cota mais alta.
+// A escolha só fica guardada quando a pessoa toca numa opção; sem ela, vale o padrão (e o banco recebe o padrão)
+const NIVEL_PADRAO = "alerta";
 function nivelAvisos() {
-  const tem = cotasDe(estacoes[P]).map(n => n.chave), v = ler("nivel-avisos", "atencao");
-  return tem.includes(v) ? v : tem.at(-1) || "atencao";
+  const tem = cotasDe(estacoes[P]).map(n => n.chave), v = ler("nivel-avisos", NIVEL_PADRAO);
+  return tem.includes(v) ? v : tem.includes(NIVEL_PADRAO) ? NIVEL_PADRAO : tem.at(-1) || NIVEL_PADRAO;
 }
 // de que nível é o aviso de chave X (mesmo critério do robô, scripts/alertas.py)
 const nivelDoAviso = chave => /^(cota|prev)-/.test(chave) ? chave.split("-")[1] : "atencao";
@@ -2934,13 +2937,13 @@ function configurarAvisos() {
   const cl = cotasDe(estacoes[P]).reverse();
   $("#nivelAvisos").hidden = !cl.length;
   $("#nivelOpcoes").innerHTML = cl.map((n, i) => `<label><input type="radio" name="nivelAvisos" value="${n.chave}"${n.chave === nivelAvisos() ? " checked" : ""}>` +
-    `<i style="background:var(${n.cor})"></i><span>${n.nome}${i ? "" : ` <span class="obs">· todos os avisos</span>`}</span><small>${fmt(n.cm / 100, 2)} m</small></label>`).join("");
+    `<i style="background:var(${n.cor})"></i><span>${n.nome}${i ? "" : ` <span class="obs">· mais avisos</span>`}${n.chave === NIVEL_PADRAO ? ` <span class="obs">· padrão</span>` : ""}</span><small>${fmt(n.cm / 100, 2)} m</small></label>`).join("");
   const nomeNivel = () => cl.find(n => n.chave === nivelAvisos());
   const dica = () => {
     const n = nomeNivel();
     $("#nivelDica").textContent = !n ? "" : n === cl[0]
-      ? "Cotas, água subindo rio acima, previsão de cheia e régua sem dados."
-      : `Só quando a régua ${apelido(P)} chegar a ${fmt(n.cm / 100, 2)} m (${n.nome.toLowerCase()}) ou mais, e quando baixar dela. Sem previsão nem outros avisos.`;
+      ? "Cada cota, mais a água subindo rio acima e quando o rio baixar."
+      : `Só quando a régua ${apelido(P)} chegar a ${fmt(n.cm / 100, 2)} m (${n.nome.toLowerCase()}) ou mais, e quando baixar dela.`;
   };
   dica();
   const salvarOpcoes = async () => {
@@ -2951,7 +2954,7 @@ function configurarAvisos() {
         $("#nivelDica").textContent = "Não foi possível salvar agora: este aparelho segue com a escolha anterior. Tentaremos de novo quando o painel for aberto ou a internet voltar.";
       }
   };
-  $("#nivelOpcoes").addEventListener("change", ev => { guardar("nivel-avisos", ev.target.value); salvarOpcoes(); });
+  $("#nivelOpcoes").addEventListener("change", ev => { guardar("nivel-avisos", ev.target.value); salvarOpcoes(); });   // só aqui a escolha é guardada
   $("#avisoPrevisao").checked = querPrevisao();
   $("#avisoPrevisao").addEventListener("change", ev => { guardar("aviso-previsao", ev.target.checked); salvarOpcoes(); });
   const atualizar = () => {
@@ -2989,7 +2992,7 @@ function configurarAvisos() {
     const n = nomeNivel();
     notificar("Avisos ligados", fechado
       ? n && n !== cl[0] ? `Você será avisado sobre o ${config.rio} mesmo com o app fechado, a partir da cota de ${n.nome.toLowerCase()} (${fmt(n.cm / 100, 2)} m).`
-        : `Você será avisado sobre o ${config.rio} mesmo com o app fechado: cota, água subindo rio acima e previsão de cheia.`
+        : `Você será avisado sobre o ${config.rio} mesmo com o app fechado, a partir da cota ${n ? "de " + n.nome.toLowerCase() : "escolhida"}.`
       : "Você será avisado enquanto o painel estiver aberto. Para receber com o app fechado, instale o app.", "teste-" + Date.now(), 0);
   };
   lugar(); atualizar();

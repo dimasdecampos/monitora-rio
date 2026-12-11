@@ -530,6 +530,11 @@ ou desliga a região.
   dados" com a última leitura. Ele se repete a cada 24 h, ou a cada 6 h se o rio estava em
   alguma cota. Quando a régua volta, sai "voltou a transmitir". Régua rio acima sem leitura há
   mais de 6 h também avisa (no máximo uma vez por semana por régua) e avisa quando volta.
+  Esses avisos técnicos vão só aos canais do dono (ntfy, Telegram, WhatsApp), nunca aos celulares do Web Push.
+- **Quem recebe no celular (Web Push):** cada aparelho tem um nível. O padrão é **alerta** (cota de alerta ou mais,
+  mais a descida e o represamento); quem quer mais avisos escolhe "atenção" (inclui água subindo rio acima), e quem
+  quer menos, uma cota mais alta. A previsão é opção à parte. A escolha só é guardada quando a pessoa toca numa opção
+  (`scripts/supabase/monitora_niveis_padrao.sql` muda o padrão no banco e leva quem estava em "atenção" para "alerta").
 - **Vigia do robô ([healthchecks.io](https://healthchecks.io), grátis):** avisa por e-mail se
   o robô parar de rodar ou der erro. Crie uma conta, um *check* com período de 10 min e
   tolerância (*grace*) de 30 min, e copie o endereço de ping (`https://hc-ping.com/...`)
