@@ -487,6 +487,17 @@ def verificar(bacia, mandar):
     for c in codigos:
         if EST[c]["fonte"] == "ana": s[c] = leituras_ana(c, horas=170 if c == P else 14)
 
+    # régua principal parada: completa com a régua da ANA da cidade (cfg.reserva), convertida para a escala da principal
+    via_ana = False
+    r = cfg.get("reserva"); conv = (cfg.get("conversoes") or {}).get(r) if r else None
+    if r and conv and r in EST and EST[r]["fonte"] == "ana":
+        ult_p = s[P][-1][0] if s[P] else None
+        if ult_p is None or datetime.now(timezone.utc) - ult_p > timedelta(hours=EST[P].get("atraso_max_horas", 1) + 1):
+            novas = [(t, (v - conv[0]) / conv[1]) for t, v in leituras_ana(r, horas=170 if ult_p is None else 14) if ult_p is None or t > ult_p]
+            if novas:
+                s[P] = s[P] + novas; via_ana = True
+                print(f"{bacia}: {nome(P)} parada; usando a régua da ANA ({r}) convertida até ela voltar.")
+
     cid = s[P]; cot_p = {k: v for k, v in EST[P].get("cotas_cm", {}).items() if k in dict(COTAS)}
     # 0) régua principal sem dados: avisa (sem isso, quem segue o canal acharia que está tudo calmo)
     rio = cfg["rio"]
@@ -516,6 +527,7 @@ def verificar(bacia, mandar):
     estado["sem_dados_rodadas"] = 0
     estado["avisos"].pop("sem-dados", None)   # uma nova queda avisa logo, sem esperar 24 h
     nivel = cid[-1][1]; hora = cid[-1][0].astimezone(BRT).strftime("%H:%M")
+    if via_ana: hora += ", estimado pela régua da ANA"
     if estado.get("sem_dados_avisado") and avisar(f"✅ *{rio}: régua voltou a transmitir*\n{nome(P)} em {br(nivel)} m às {hora}."):
         estado.pop("sem_dados_avisado")
     d3 = variacao(cid, 3)

@@ -961,6 +961,29 @@ async function buscarVivo(cod) {
 }
 // redesenha só o que depende da leitura de agora
 function aoChegarVivo(cod) {
+  redesenharRegua(cod);
+  if (cod === P) completarPelaReserva();
+}
+// régua principal parada: completa com a régua da ANA da cidade (config.reserva) convertida para a escala da principal,
+// até a principal voltar. Os pontos estimados levam `via` (código da régua usada) e saem assim que a principal transmite de novo.
+async function completarPelaReserva() {
+  const c = cache[P], est = estacoes[P], r = config.reserva;
+  if (!c || !c.aoVivo || !r || !estacoes[r] || c.reservando) return;
+  const u = comNivel(c.leituras).filter(l => !l.via).at(-1), tinha = c.leituras.filter(l => l.via);
+  const parada = !u || Date.now() - ms(u) > (est.atraso_max_horas || 1) * 36e5;
+  if (!parada && !tinha.length) return;
+  c.reservando = true;
+  try {
+    const nova = !parada ? [] : comNivel(await buscarLeituras(estacoes[r], 2)).filter(l => !u || l.t > u.t)
+      .map(l => ({ t: l.t, nivel: Math.round(desconv(r, l.nivel)), vazao: null, chuva: null, via: r }));
+    if (nova.length === tinha.length && nova.at(-1)?.t === tinha.at(-1)?.t) return;
+    c.leituras = [...c.leituras.filter(l => !l.via), ...nova];
+    c.dias = diarioCompleto(c);
+    redesenharRegua(P);
+  } catch { /* a ANA não respondeu: tenta de novo na próxima atualização */ }
+  finally { c.reservando = false; }
+}
+function redesenharRegua(cod) {
   if (cod === estado.estacao) { desenharHero(); desenharStats(); if (estado.modo === "agora") desenharAgora(true); else if (compCache?.fino) definirJanela(...estado.janela); }
   if (cod === P) {
     desenharPrevisao(); desenharImpactos(); desenharRioAcima(); desenharFontes();
@@ -1015,6 +1038,7 @@ function desenharHero() {
   document.documentElement.style.setProperty("--cor-status", tok(pendente ? "--neutro" : st.cor));
   $("#hRot").innerHTML = pendente
     ? (c.erroVivo ? `<span class="aviso-atraso">⚠ Fonte ao vivo sem resposta · leitura salva ${ha(horas)}</span>` : `<span class="buscando">Buscando a leitura ao vivo… · salva ${ha(horas)}</span>`)
+    : u.via ? `Agora · ${new Date(ms(u)).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · <span title="A ${est.nome} está sem transmitir; valor calculado a partir da ${estacoes[u.via].nome}">estimado pela régua da ANA</span>`
     : atrasada ? `<span class="aviso-atraso">⚠ Última leitura ${ha(horas)}</span>` : `Agora · ${new Date(ms(u)).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · ${est.operadora}`;
   $("#hStatus").innerHTML = `<i style="background:${tok(st.cor)}"></i>${st.nome}`;
   $("#hNum").innerHTML = `${fmt(u.nivel / 100, 2)}<small>m</small>`;
