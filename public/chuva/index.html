@@ -432,24 +432,47 @@ function montarFiltros() {
     document.querySelectorAll("#fTipo button").forEach(x => x.classList.toggle("on", x === b)); est.tipo = b.dataset.v; desenhar();
   });
   document.querySelectorAll("#periodos button").forEach(b => b.onclick = () => {
-    document.querySelectorAll("#periodos button").forEach(x => x.classList.toggle("on", x === b)); est.per = b.dataset.p; desenhar();
+    document.querySelectorAll("#periodos button").forEach(x => x.classList.toggle("on", x === b)); est.per = b.dataset.p;
+    if ((est.per === "mes" || est.per === "ano") && !diarioPronto) { $("#faixa").textContent = "Carregando o histórico diário…"; carregarDiario().then(desenhar); }
+    else desenhar();
   });
   $("#rios").onclick = e => { const c = e.target.closest(".rcard"); if (!c) return; est.rio = "r:" + c.dataset.rio; $("#fRio").value = est.rio; desenhar(); };
 }
 
+// o diário (230 KB por estação) só é baixado quando alguém pede Mês ou Ano
+let diarioPronto = null;
+function carregarDiario() {
+  diarioPronto ??= Promise.all(ESTACOES.map(historicoDias)).then(() => { juntarDias(); });
+  return diarioPronto;
+}
+function aviso() {
+  const vivo = [...pendente].join(" e ");
+  const t = [vivo && `Buscando leituras ao vivo da ${vivo}…`,
+    aoVivoFalhou.length && `Não foi possível buscar agora as leituras da ${aoVivoFalhou.join(" e da ")}; os números usam o histórico do site (atualizado às 06:20).`].filter(Boolean).join(" ");
+  $("#estado").hidden = !t; $("#estado").textContent = t;
+}
+const pendente = new Set();
+let pronto = false;
+const redesenhar = () => { if (!pronto) return; juntarDias(); desenhar(); aviso(); };
+
 (async () => {
   try {
     await carregarEstacoes();
-    await Promise.all(ESTACOES.flatMap(e => [historicoHoras(e), historicoDias(e)]));
-    const sp = ESTACOES.filter(e => e.fonte === "spaguas" && e.id_chuva), ana = ESTACOES.filter(e => e.fonte === "ana");
-    await Promise.all([
-      aoVivoSibh(sp).catch(() => aoVivoFalhou.push("SP Águas")),
-      Promise.all(ana.map(e => aoVivoAna(e).catch(() => null))).then(r => { if (ana.length && r.every(x => x === null)) aoVivoFalhou.push("ANA"); }),
-    ]);
+    // 1) mostra já com o histórico do mês (arquivos pequenos do próprio site)
+    await Promise.all(ESTACOES.map(historicoHoras));
     juntarDias();
-    if (aoVivoFalhou.length) { $("#estado").hidden = false; $("#estado").textContent = `Não foi possível buscar agora as leituras da ${aoVivoFalhou.join(" e da ")}; os números usam o histórico do site (atualizado às 06:20).`; }
     montarFiltros();
+    pronto = true;
     desenhar();
+    // 2) ao vivo, sem travar a página: cada fonte redesenha quando chega (a ANA às vezes leva 10–20 s)
+    const sp = ESTACOES.filter(e => e.fonte === "spaguas" && e.id_chuva), ana = ESTACOES.filter(e => e.fonte === "ana");
+    if (sp.length) { pendente.add("SP Águas"); aoVivoSibh(sp).catch(() => aoVivoFalhou.push("SP Águas")).finally(() => { pendente.delete("SP Águas"); redesenhar(); }); }
+    if (ana.length) {
+      pendente.add("ANA");
+      Promise.all(ana.map(e => aoVivoAna(e).then(() => true, () => false))).then(r => { if (!r.some(Boolean)) aoVivoFalhou.push("ANA"); })
+        .finally(() => { pendente.delete("ANA"); redesenhar(); });
+    }
+    aviso();
   } catch (err) {
     $("#faixa").textContent = "Não foi possível carregar os dados agora. Tente de novo em alguns minutos.";
     console.error(err);
