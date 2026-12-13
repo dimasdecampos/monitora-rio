@@ -267,7 +267,7 @@ const PER = {
   mes:    { d: 30, grupo: "dia", nome: "últimos 30 dias" },
   ano:    { m: 12, grupo: "mes", nome: "últimos 12 meses" },
 };
-const est = { rio: "r:Rio Paraitinga", tipo: "todos", origem: "todas", per: "24h", ord: "tot", dir: -1 };
+const est = { rio: "r:Rio Paraitinga", tipo: "todos", origem: "SP Águas", per: "24h", ord: "tot", dir: -1 };
 
 const chavesHoras = n => Array.from({ length: n }, (_, i) => chaveHora(T_AGORA - (n - 1 - i) * H));
 const chavesDias = n => Array.from({ length: n }, (_, i) => diaDe(T_AGORA - (n - 1 - i) * 864e5));
@@ -426,6 +426,8 @@ function montarFiltros() {
   $("#fRio").onchange = e => { est.rio = e.target.value; desenhar(); };
   const origens = [...new Set(ESTACOES.filter(e => temChuva(e.codigo)).map(e => e.operadora))];
   $("#fOrigem").innerHTML = `<option value="todas">Todas as origens</option>` + origens.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
+  $("#fOrigem").value = est.origem;
+  if ($("#fOrigem").value !== est.origem) est.origem = $("#fOrigem").value;   // padrão: SP Águas
   $("#fOrigem").onchange = e => { est.origem = e.target.value; desenhar(); };
   document.querySelectorAll("#fTipo button").forEach(b => b.onclick = () => {
     document.querySelectorAll("#fTipo button").forEach(x => x.classList.toggle("on", x === b)); est.tipo = b.dataset.v; desenhar();
