@@ -26,3 +26,6 @@ android/package-lock.json
 
 # página de checagem (não é gerada pelo montar_site.py)
 !public/admin/index.html
+
+# página de chuva acumulada por rio (não é gerada pelo montar_site.py)
+!public/chuva/index.html

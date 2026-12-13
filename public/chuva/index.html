@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f9f9f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d0d0d" media="(prefers-color-scheme: dark)">
+<title>Chuva acumulada por rio · Monitor dos Rios</title>
+<meta name="description" content="Quanto choveu em cada rio e afluente das bacias do Paraitinga e do Paraibuna: 24 h, 48 h, 72 h, semana, mês e ano, com a origem de cada medição (SP Águas, ANA, Cemaden).">
+<link rel="canonical" href="https://rio.slparaitinga.com/chuva/">
+<link rel="icon" type="image/png" href="../icones/icone-192.png">
+<link rel="apple-touch-icon" href="../icones/apple-touch-icon.png">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --plano: #f9f9f7; --superficie: #fcfcfb; --superficie-2: #f0efeb; --elevado: #ffffff;
+    --tinta: #0b0b0b; --tinta-2: #52514e; --tinta-3: #898781;
+    --grade: #e8e7e1; --borda: rgba(11,11,11,.09);
+    --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100; --s5: #8f5bd6; --s6: #d0487c;
+    --chuva: #5598e7; --acento: #2a78d6; --aviso: #b45309; --sombra: 0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --plano: #0d0d0d; --superficie: #1a1a19; --superficie-2: #252523; --elevado: #222220;
+      --tinta: #f0efec; --tinta-2: #c3c2b7; --tinta-3: #898781; --grade: #2c2c2a; --borda: rgba(255,255,255,.09);
+      --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #9d72e0; --s6: #d65a8b;
+      --acento: #5598e7; --aviso: #fab219; --sombra: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --plano: #0d0d0d; --superficie: #1a1a19; --superficie-2: #252523; --elevado: #222220;
+    --tinta: #f0efec; --tinta-2: #c3c2b7; --tinta-3: #898781; --grade: #2c2c2a; --borda: rgba(255,255,255,.09);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; --s5: #9d72e0; --s6: #d65a8b;
+    --acento: #5598e7; --aviso: #fab219; --sombra: none;
+  }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  * { box-sizing: border-box; min-width: 0; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--plano); color: var(--tinta); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-x: clip; }
+  button, select { font: inherit; color: inherit; }
+  a { color: var(--acento); }
+  main { max-width: 1180px; margin: 0 auto; padding: 14px 16px 40px; }
+  .voltar { display: inline-block; font-size: 14px; text-decoration: none; margin-bottom: 6px; }
+  h1 { font-size: clamp(24px, 5vw, 34px); line-height: 1.1; margin: 4px 0 6px; letter-spacing: -.01em; }
+  .sub { color: var(--tinta-2); margin: 0 0 4px; max-width: 70ch; }
+  .rot { font-size: 12px; color: var(--tinta-3); text-transform: uppercase; letter-spacing: .06em; font-weight: 650; }
+  .bloco { background: var(--superficie); border: 1px solid var(--borda); border-radius: 16px; padding: 14px; margin-top: 14px; box-shadow: var(--sombra); }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+
+  /* filtros */
+  .filtros { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); align-items: end; }
+  .filtros label { display: block; margin-bottom: 5px; }
+  select { width: 100%; min-height: 44px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--borda); background: var(--elevado); font-size: 16px; }
+  .seg { display: flex; gap: 4px; background: var(--superficie-2); padding: 4px; border-radius: 12px; }
+  .seg button { flex: 1; min-height: 38px; border: 0; background: transparent; border-radius: 9px; cursor: pointer; font-size: 14px; white-space: nowrap; color: var(--tinta-2); }
+  .seg button.on { background: var(--elevado); color: var(--tinta); font-weight: 650; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .periodos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+  .periodos button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--borda); background: var(--elevado); cursor: pointer; font-size: 14px; }
+  .periodos button.on { background: var(--acento); border-color: var(--acento); color: #fff; font-weight: 650; }
+  button:focus-visible, select:focus-visible, .rcard:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
+  .faixa { margin-top: 8px; color: var(--tinta-3); font-size: 13px; }
+  .estado { margin-top: 6px; font-size: 13px; color: var(--aviso); }
+
+  /* números */
+  .kpis { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); margin-top: 14px; }
+  .kpi { background: var(--superficie); border: 1px solid var(--borda); border-radius: 14px; padding: 12px 14px; box-shadow: var(--sombra); }
+  .kpi .v { font-size: 28px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .kpi .v small { font-size: 14px; font-weight: 500; color: var(--tinta-3); }
+  .kpi .v.txt { font-size: 19px; }
+  .kpi .s { font-size: 13px; color: var(--tinta-3); margin-top: 2px; }
+
+  /* cartões dos rios */
+  .rios { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+  .rcard { border: 1px solid var(--borda); border-left: 5px solid var(--c); border-radius: 12px; padding: 12px; background: var(--elevado); cursor: pointer; text-align: left; width: 100%; }
+  .rcard:hover { background: var(--superficie-2); }
+  .rcard .n { font-weight: 650; }
+  .rcard .tp { font-size: 13px; color: var(--tinta-3); }
+  .tres { display: flex; gap: 14px; margin-top: 8px; align-items: flex-end; flex-wrap: wrap; }
+  .tres b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .tres span { font-size: 12px; color: var(--tinta-3); }
+  .um { font-size: 24px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .rcard .st { font-size: 13px; color: var(--tinta-3); margin-top: 4px; }
+  .selo { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--superficie-2); color: var(--tinta-2); margin: 4px 4px 0 0; }
+
+  .grafwrap { position: relative; height: 320px; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 9px 8px; border-bottom: 1px solid var(--grade); text-align: left; white-space: nowrap; }
+  th { font-size: 12px; color: var(--tinta-3); text-transform: uppercase; letter-spacing: .05em; font-weight: 650; cursor: pointer; user-select: none; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.af td:first-child { padding-left: 20px; }
+  .ponto { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+  .cod { color: var(--tinta-3); font-size: 12px; }
+  .parcial { color: var(--aviso); font-size: 12px; }
+  .rodape { margin-top: 18px; font-size: 13px; color: var(--tinta-3); line-height: 1.55; }
+</style>
+</head>
+<body>
+<main>
+  <a class="voltar" href="../">← Monitor dos Rios</a>
+  <h1>Chuva acumulada por rio</h1>
+  <p class="sub">Quanto choveu em cada rio e afluente, medido nos pluviômetros das réguas. Leituras ao vivo da SP Águas e da ANA; semanas, meses e ano vêm do histórico do site.</p>
+
+  <section class="bloco">
+    <div class="filtros">
+      <div><label class="rot" for="fRio">Rio</label><select id="fRio"><option>Carregando…</option></select></div>
+      <div><span class="rot" style="display:block;margin-bottom:5px">Mostrar</span>
+        <div class="seg" id="fTipo" role="group" aria-label="Rio principal ou afluentes">
+          <button data-v="todos" class="on">Rio + afluentes</button><button data-v="principal">Só o rio</button><button data-v="afluente">Afluentes</button>
+        </div></div>
+      <div><label class="rot" for="fOrigem">Origem da medição</label><select id="fOrigem"><option value="todas">Todas as origens</option></select></div>
+    </div>
+    <div class="periodos" id="periodos" role="group" aria-label="Período">
+      <button data-p="curto" class="on">24 h · 48 h · 72 h</button><button data-p="24h">24 h</button><button data-p="48h">48 h</button><button data-p="72h">72 h</button><button data-p="semana">Semana</button><button data-p="mes">Mês</button><button data-p="ano">Ano</button>
+    </div>
+    <div class="faixa" id="faixa">Buscando leituras…</div>
+    <div class="estado" id="estado" hidden></div>
+  </section>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="bloco">
+    <h2>Por rio</h2>
+    <div class="rios" id="rios"></div>
+  </section>
+
+  <section class="bloco">
+    <h2 id="tituloGraf">Chuva no período</h2>
+    <div class="grafwrap"><canvas id="graf" aria-label="Gráfico de chuva por rio"></canvas></div>
+  </section>
+
+  <section class="bloco">
+    <h2>Estações e medições</h2>
+    <div class="scroll"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+  </section>
+
+  <div class="rodape">
+    <p>O valor de cada rio é a média dos pluviômetros ligados a ele (só os que mandaram dados no período). Horas sem leitura não entram na soma; quando faltam mais de 20% das horas, a estação aparece como <span class="parcial">parcial</span>.</p>
+    <p><strong>Origens:</strong> <a href="https://cth.daee.sp.gov.br/sibh/" target="_blank" rel="noopener">SP Águas (SIBH/SAISP)</a> · <a href="https://www.snirh.gov.br/hidrotelemetria/" target="_blank" rel="noopener">ANA – Hidrotelemetria</a> · pluviômetros do Cemaden lidos pela SP Águas. Dados públicos, podem ter falhas ou atrasos; não validados pela Defesa Civil. Em risco, ligue <strong>199</strong> (Defesa Civil) ou <strong>193</strong> (Bombeiros).</p>
+  </div>
+</main>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const p2 = n => String(n).padStart(2, "0");
+const fmt = (v, c = 1) => v == null ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: c, maximumFractionDigits: c });
+const H = 36e5, FUSO = 3 * H;   // Brasília, UTC−3 (sem horário de verão)
+
+// "AAAA-MM-DDTHH" na hora de Brasília
+const chaveHora = ms => { const d = new Date(ms - FUSO); return `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}T${p2(d.getUTCHours())}`; };
+const msDaChave = k => Date.parse(k + ":00:00Z") + FUSO;
+const AGORA_H = chaveHora(Date.now());
+const T_AGORA = msDaChave(AGORA_H);
+const diaDe = ms => chaveHora(ms).slice(0, 10);
+const mesDe = ms => chaveHora(ms).slice(0, 7);
+
+const CORES = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6"];
+const FONTE = { spaguas: "SP Águas (SIBH)", ana: "ANA" };
+
+let ESTACOES = [], RIOS = [], BACIAS = [];
+const horas = {};   // codigo -> Map(chaveHora -> mm)
+const dias = {};    // codigo -> Map(dia -> mm)
+let aoVivoFalhou = [];
+
+// ---------- estações a partir das configurações do site ----------
+async function carregarEstacoes() {
+  BACIAS = (await fetch("../bacias.json").then(r => r.json())).bacias;
+  const cfgs = await Promise.all(BACIAS.map(b => fetch(`../${b.id}/config.json`).then(r => r.json())));
+  const rios = new Map();
+  const rio = (nome, bacia, tipo, pai) => {
+    if (!rios.has(nome)) rios.set(nome, { nome, bacia, tipo, pai, cor: CORES[rios.size % CORES.length] });
+    return rios.get(nome);
+  };
+  cfgs.forEach((cfg, i) => {
+    const b = BACIAS[i];
+    rio(cfg.rio, b.id, "principal", null);
+    for (const g of cfg.rios || []) {
+      const afl = /^afluentes/i.test(g.nome);
+      for (const e of g.estacoes) {
+        const r = afl ? rio(e.nome.split(/ — | \(/)[0].trim(), b.id, "afluente", cfg.rio) : rio(g.nome, b.id, "principal", null);
+        ESTACOES.push({ ...e, bacia: b.id, rio: r.nome });
+      }
+    }
+    for (const e of cfg.pluviometros || []) ESTACOES.push({ ...e, bacia: b.id, rio: cfg.rio, so_chuva: true });
+  });
+  RIOS = [...rios.values()];
+  ESTACOES.forEach(e => { horas[e.codigo] = new Map(); dias[e.codigo] = new Map(); });
+}
+
+// ---------- histórico do site (atualizado todo dia às 06:20) ----------
+const somar = (m, k, v) => m.set(k, (m.get(k) || 0) + v);
+async function historicoHoras(e) {
+  const meses = [mesDe(Date.now()), mesDe(Date.now() - 32 * 864e5)];
+  await Promise.all(meses.map(async mes => {
+    try {
+      const j = await fetch(`../${e.bacia}/historico/${e.codigo}/${mes}.json`).then(r => r.ok ? r.json() : null);
+      if (!j) return;
+      const ic = j.campos.indexOf("chuva"); if (ic < 0) return;
+      for (const l of j.dados) if (l[ic] != null && l[ic] >= 0) somar(horas[e.codigo], l[0].slice(0, 13), +l[ic]);
+    } catch {}
+  }));
+}
+async function historicoDias(e) {
+  try {
+    const j = await fetch(`../${e.bacia}/historico/${e.codigo}/diario.json`).then(r => r.ok ? r.json() : null);
+    if (!j) return;
+    const ic = j.campos.indexOf("chuva"); if (ic < 0) return;
+    for (const l of j.dados) if (l[ic] != null && l[ic] >= 0) dias[e.codigo].set(l[0], +l[ic]);
+  } catch {}
+}
+
+// ---------- leituras ao vivo (como o painel: direto no navegador) ----------
+const desiste = () => AbortSignal.timeout?.(30e3);
+const isoUTC = d => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}T${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;
+async function aoVivoSibh(ests) {
+  const ids = ests.map(e => e.id_chuva).filter(Boolean);
+  const ini = new Date(Date.now() - 8 * 864e5), fim = new Date(Date.now() + H);
+  const lotes = []; for (let k = 0; k < ids.length; k += 10) lotes.push(ids.slice(k, k + 10));
+  const resp = await Promise.all(lotes.map(async lote => {
+    const r = await fetch(`https://cth.daee.sp.gov.br/sibh/api/v2/measurements?${lote.map(i => `station_prefix_ids[]=${i}`).join("&")}&start_date=${isoUTC(ini)}&end_date=${isoUTC(fim)}`, { signal: desiste() });
+    if (!r.ok) throw new Error(`SP Águas ${r.status}`);
+    return (await r.json()).measurements || [];
+  }));
+  const porId = {};
+  for (const m of resp.flat()) if (m.value != null && +m.value >= 0 && +m.value <= 50) (porId[m.station_prefix_id] ??= []).push(m);
+  for (const e of ests) {
+    const ls = porId[e.id_chuva]; if (!ls?.length) continue;
+    const novo = new Map();
+    for (const m of ls) { const [d, h] = m.date.split(" "); somar(novo, chaveHora(Date.parse(`${d.replaceAll("/", "-")}T${h}:00Z`)), +m.value); }
+    for (const [k, v] of novo) horas[e.codigo].set(k, v);   // o ao vivo substitui o histórico nas mesmas horas
+  }
+}
+async function aoVivoAna(e) {
+  const br = d => d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
+  const r = await fetch(`https://telemetriaws1.ana.gov.br/ServiceANA.asmx/DadosHidrometeorologicos?codEstacao=${e.codigo}&dataInicio=${br(new Date(Date.now() - 8 * 864e5))}&dataFim=${br(new Date(Date.now() + 864e5))}`, { signal: desiste() });
+  if (!r.ok) throw new Error(`ANA ${r.status}`);
+  const xml = new DOMParser().parseFromString(await r.text(), "text/xml"), novo = new Map(), vistos = new Set();
+  for (const n of xml.getElementsByTagName("DadosHidrometereologicos")) {
+    const t = n.getElementsByTagName("DataHora")[0]?.textContent.trim(), v = n.getElementsByTagName("Chuva")[0]?.textContent.trim();
+    if (!t || !v || vistos.has(t) || +v < 0 || +v > 50) continue;
+    vistos.add(t); somar(novo, t.slice(0, 13).replace(" ", "T"), +v);
+  }
+  for (const [k, v] of novo) horas[e.codigo].set(k, v);
+}
+
+// dias recentes: soma das horas quando há leituras horárias daquele dia
+function juntarDias() {
+  for (const e of ESTACOES) {
+    const porDia = new Map();
+    for (const [k, v] of horas[e.codigo]) somar(porDia, k.slice(0, 10), v);
+    for (const [d, v] of porDia) dias[e.codigo].set(d, v);
+  }
+}
+
+// ---------- estado e períodos ----------
+const PER = {
+  curto:  { h: 72, grupo: "hora", nome: "últimas 24 h, 48 h e 72 h" },
+  "24h":  { h: 24, grupo: "hora", nome: "últimas 24 horas" },
+  "48h":  { h: 48, grupo: "hora", nome: "últimas 48 horas" },
+  "72h":  { h: 72, grupo: "hora", nome: "últimas 72 horas" },
+  semana: { h: 168, grupo: "dia", nome: "últimos 7 dias" },
+  mes:    { d: 30, grupo: "dia", nome: "últimos 30 dias" },
+  ano:    { m: 12, grupo: "mes", nome: "últimos 12 meses" },
+};
+const est = { rio: "r:Rio Paraitinga", tipo: "todos", origem: "todas", per: "curto", ord: "h72", dir: -1 };
+
+const chavesHoras = n => Array.from({ length: n }, (_, i) => chaveHora(T_AGORA - (n - 1 - i) * H));
+const chavesDias = n => Array.from({ length: n }, (_, i) => diaDe(T_AGORA - (n - 1 - i) * 864e5));
+function chavesMeses(n) { const d = new Date(T_AGORA - FUSO), out = []; for (let i = n - 1; i >= 0; i--) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - i, 1)); out.push(`${x.getUTCFullYear()}-${p2(x.getUTCMonth() + 1)}`); } return out; }
+
+// soma de uma estação nas últimas n horas: { mm, cobertura }
+function ultimasHoras(c, n) {
+  let s = 0, k = 0;
+  for (const h of chavesHoras(n)) { const v = horas[c].get(h); if (v != null) { s += v; k++; } }
+  return k ? { mm: s, cob: k / n } : { mm: null, cob: 0 };
+}
+// série da estação no período atual: Map(rótulo -> mm), total, cobertura, máximo numa hora/dia
+function serieEstacao(c) {
+  const p = PER[est.per], m = new Map(); let tot = 0, k = 0, n = 0, max = 0;
+  if (p.h) {
+    for (const h of chavesHoras(p.h)) {
+      const v = horas[c].get(h), g = p.grupo === "hora" ? h : h.slice(0, 10); n++;
+      if (!m.has(g)) m.set(g, null);
+      if (v != null) { m.set(g, (m.get(g) || 0) + v); tot += v; k++; if (v > max) max = v; }
+    }
+  } else if (p.d) {
+    for (const d of chavesDias(p.d)) { const v = dias[c].get(d); n++; m.set(d, v ?? null); if (v != null) { tot += v; k++; if (v > max) max = v; } }
+  } else {
+    const meses = chavesMeses(p.m);
+    meses.forEach(x => m.set(x, null));
+    const ini = meses[0] + "-01", hoje = diaDe(T_AGORA);
+    for (const [d, v] of dias[c]) if (d >= ini && d <= hoje) { const x = d.slice(0, 7); m.set(x, (m.get(x) || 0) + v); tot += v; k++; if (v > max) max = v; }
+    n = Math.round((T_AGORA - Date.parse(ini + "T03:00:00Z")) / 864e5) + 1;
+  }
+  return { m, tot: k ? tot : null, cob: n ? k / n : 0, max: k ? max : null };
+}
+function ultimaLeitura(c) { let u = null; for (const k of horas[c].keys()) if (!u || k > u) u = k; return u; }
+
+const temChuva = c => horas[c].size > 0 || dias[c].size > 0;
+function estacoesVisiveis() {
+  return ESTACOES.filter(e => temChuva(e.codigo)).filter(e => {
+    const r = RIOS.find(x => x.nome === e.rio);
+    if (est.rio.startsWith("b:") && e.bacia !== est.rio.slice(2)) return false;
+    if (est.rio.startsWith("r:") && e.rio !== est.rio.slice(2) && r.pai !== est.rio.slice(2)) return false;
+    if (est.tipo !== "todos" && r.tipo !== est.tipo) return false;
+    if (est.origem !== "todas" && e.operadora !== est.origem) return false;
+    return true;
+  });
+}
+const media = a => { const b = a.filter(v => v != null); return b.length ? b.reduce((x, y) => x + y, 0) / b.length : null; };
+const cor = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const hora = k => k ? `${k.slice(8, 10)}/${k.slice(5, 7)} ${k.slice(11, 13)}h` : "—";
+function rotulo(k, g) {
+  if (g === "hora") return `${k.slice(8, 10)} ${k.slice(11, 13)}h`;
+  if (g === "dia") return `${k.slice(8, 10)}/${k.slice(5, 7)}`;
+  return new Date(k + "-15T12:00:00Z").toLocaleDateString("pt-BR", { month: "short", year: "2-digit", timeZone: "UTC" });
+}
+
+// ---------- desenho ----------
+let grafico;
+function desenhar() {
+  const p = PER[est.per], curto = est.per === "curto";
+  const ini = p.h ? T_AGORA - (p.h - 1) * H : p.d ? T_AGORA - (p.d - 1) * 864e5 : Date.parse(chavesMeses(12)[0] + "-01T03:00:00Z");
+  $("#faixa").textContent = `Período: ${p.nome} · de ${hora(chaveHora(ini))} até agora (${hora(AGORA_H)})`;
+
+  const ests = estacoesVisiveis().map(e => ({ e, ...serieEstacao(e.codigo), h24: ultimasHoras(e.codigo, 24), h48: ultimasHoras(e.codigo, 48), h72: ultimasHoras(e.codigo, 72), ult: ultimaLeitura(e.codigo) }));
+  const porRio = RIOS.map(r => {
+    const es = ests.filter(x => x.e.rio === r.nome);
+    return { r, es, tot: media(es.map(x => x.tot)), a24: media(es.map(x => x.h24.mm)), a48: media(es.map(x => x.h48.mm)), a72: media(es.map(x => x.h72.mm)), max: Math.max(...es.map(x => x.max ?? 0)) };
+  }).filter(x => x.es.length);
+
+  // números do topo
+  const m = k => media(porRio.map(x => x[k]));
+  const topo = porRio.filter(x => (curto ? x.a72 : x.tot) != null).sort((a, b) => (curto ? b.a72 - a.a72 : b.tot - a.tot))[0];
+  const forte = ests.filter(x => x.max != null).sort((a, b) => b.max - a.max)[0];
+  const unid = p.grupo === "hora" || p.h ? "mm/h" : "mm/dia";
+  const kpi = (t, v, s, txt) => `<div class="kpi"><div class="rot">${t}</div><div class="v${txt ? " txt" : ""}">${v}</div><div class="s">${s}</div></div>`;
+  $("#kpis").innerHTML = curto
+    ? kpi("Últimas 24 h", `${fmt(m("a24"))} <small>mm</small>`, "média dos rios") + kpi("Últimas 48 h", `${fmt(m("a48"))} <small>mm</small>`, "média dos rios") +
+      kpi("Últimas 72 h", `${fmt(m("a72"))} <small>mm</small>`, topo ? `mais chuva: <b>${esc(topo.r.nome)}</b>` : "") +
+      kpi("Mais forte numa hora", `${fmt(forte?.max)} <small>mm</small>`, forte ? `${esc(forte.e.curto || forte.e.nome)} · ${esc(forte.e.operadora)}` : "")
+    : kpi("Média dos rios", `${fmt(m("tot"), est.per === "ano" ? 0 : 1)} <small>mm</small>`, p.nome) +
+      kpi("Rio com mais chuva", topo ? esc(topo.r.nome) : "—", topo ? `${fmt(topo.tot, est.per === "ano" ? 0 : 1)} mm` : "", true) +
+      kpi(est.per === "mes" || est.per === "ano" ? "Mais chuva num dia" : "Mais forte numa hora", `${fmt(forte?.max)} <small>${unid}</small>`, forte ? `${esc(forte.e.curto || forte.e.nome)} · ${esc(forte.e.operadora)}` : "") +
+      kpi("Estações com dados", ests.filter(x => x.tot != null).length, `de ${ests.length} no filtro`);
+
+  // cartões
+  $("#rios").innerHTML = porRio.map(x => {
+    const ops = [...new Set(x.es.map(y => y.e.operadora))].map(o => `<span class="selo">${esc(o)}</span>`).join("");
+    const desc = x.r.pai ? `afluente do ${esc(x.r.pai)}` : `rio principal · bacia ${esc(BACIAS.find(b => b.id === x.r.bacia)?.rio || "")}`;
+    const val = curto
+      ? `<div class="tres">${[["24 h", x.a24], ["48 h", x.a48], ["72 h", x.a72]].map(([t, v]) => `<div><span>${t}</span><b>${fmt(v)}</b></div>`).join("")}<span>mm</span></div>`
+      : `<div class="um">${fmt(x.tot, est.per === "ano" ? 0 : 1)} <small style="font-size:14px;font-weight:500">mm</small></div>`;
+    return `<button class="rcard" style="--c:${cor(x.r.cor)}" data-rio="${esc(x.r.pai || x.r.nome)}">
+      <div class="n">${esc(x.r.nome)}</div><div class="tp">${desc}</div>${val}
+      <div class="st">${x.es.length} pluviômetro${x.es.length > 1 ? "s" : ""}</div><div>${ops}</div></button>`;
+  }).join("") || `<p class="tp">Nenhuma estação com chuva para esse filtro.</p>`;
+
+  // gráfico: barras quando é um rio só, linhas quando são vários
+  const series = porRio.map(x => {
+    const ms = x.es.map(y => y.m), chaves = ms.length ? [...ms[0].keys()] : [];
+    return { r: x.r, chaves, v: chaves.map(k => { const a = media(ms.map(mm => mm.get(k))); return a == null ? null : +a.toFixed(1); }) };
+  });
+  const chaves = series[0]?.chaves || [];
+  const umRio = series.length === 1;
+  $("#tituloGraf").textContent = `Chuva por ${p.grupo === "hora" ? "hora" : p.grupo === "dia" ? "dia" : "mês"} (mm) — ${p.nome}`;
+  const tinta = cor("--tinta-3"), grade = cor("--grade");
+  const dados = {
+    labels: chaves.map(k => rotulo(k, p.grupo)),
+    datasets: series.map(s => ({
+      label: s.r.nome, data: s.v, borderColor: cor(s.r.cor), backgroundColor: cor(s.r.cor),
+      borderRadius: 2, borderWidth: umRio ? 0 : 2, pointRadius: 0, tension: 0, spanGaps: false,
+    })),
+  };
+  const opc = {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { mode: "index", intersect: false },
+    plugins: { legend: { display: !umRio, position: "bottom", labels: { color: tinta, boxWidth: 10, usePointStyle: true } },
+      tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmt(c.parsed.y)} mm` } } },
+    scales: { x: { ticks: { color: tinta, maxRotation: 0, autoSkip: true, maxTicksLimit: 8 }, grid: { display: false } },
+              y: { beginAtZero: true, ticks: { color: tinta }, grid: { color: grade } } },
+  };
+  grafico?.destroy();
+  grafico = new Chart($("#graf"), { type: umRio ? "bar" : "line", data: dados, options: opc });
+
+  // tabela
+  const cols = curto
+    ? [["rio", "Rio"], ["est", "Estação"], ["orig", "Origem"], ["h24", "24 h", 1], ["h48", "48 h", 1], ["h72", "72 h", 1], ["max", "Máx. 1 h", 1], ["ult", "Última leitura"]]
+    : [["rio", "Rio"], ["est", "Estação"], ["orig", "Origem"], ["tot", "Acumulado (mm)", 1], ["max", est.per === "mes" || est.per === "ano" ? "Máx. dia" : "Máx. 1 h", 1], ["cob", "Cobertura", 1], ["ult", "Última leitura"]];
+  if (!cols.some(c => c[0] === est.ord)) est.ord = curto ? "h72" : "tot";
+  $("#thead").innerHTML = "<tr>" + cols.map(([k, t, n]) => `<th data-k="${k}" class="${n ? "num" : ""}">${t}${est.ord === k ? (est.dir < 0 ? " ↓" : " ↑") : ""}</th>`).join("") + "</tr>";
+  const val = x => ({ rio: x.e.rio, est: x.e.nome, orig: x.e.operadora, h24: x.h24.mm ?? -1, h48: x.h48.mm ?? -1, h72: x.h72.mm ?? -1, max: x.max ?? -1, tot: x.tot ?? -1, cob: x.cob, ult: x.ult || "" })[est.ord];
+  ests.sort((a, b) => { const p = val(a), q = val(b); return (p > q ? 1 : p < q ? -1 : 0) * est.dir; });
+  const mm = (o, dest) => `${dest ? "<strong>" : ""}${fmt(o.mm)}${dest ? "</strong>" : ""}${o.mm != null && o.cob < .8 ? ` <span class="parcial">parcial</span>` : ""}`;
+  $("#tbody").innerHTML = ests.map(x => {
+    const r = RIOS.find(y => y.nome === x.e.rio);
+    const orig = `${esc(x.e.operadora)}<div class="cod">via ${FONTE[x.e.fonte] || esc(x.e.fonte)}</div>`;
+    const ini = `<td><span class="ponto" style="background:${cor(r.cor)}"></span>${esc(x.e.rio)}</td>
+      <td>${esc(x.e.nome)} <span class="cod">${esc(x.e.prefixo || x.e.codigo)}</span></td><td>${orig}</td>`;
+    const meio = curto
+      ? `<td class="num">${mm(x.h24)}</td><td class="num">${mm(x.h48)}</td><td class="num">${mm(x.h72, true)}</td><td class="num">${fmt(x.max)}</td>`
+      : `<td class="num"><strong>${fmt(x.tot, est.per === "ano" ? 0 : 1)}</strong></td><td class="num">${fmt(x.max)}</td><td class="num">${Math.round(x.cob * 100)}%${x.tot != null && x.cob < .8 ? ` <span class="parcial">parcial</span>` : ""}</td>`;
+    return `<tr class="${r.tipo === "afluente" ? "af" : ""}">${ini}${meio}<td>${hora(x.ult)}</td></tr>`;
+  }).join("");
+  $("#thead").querySelectorAll("th").forEach(th => th.onclick = () => {
+    if (est.ord === th.dataset.k) est.dir *= -1; else { est.ord = th.dataset.k; est.dir = -1; }
+    desenhar();
+  });
+}
+
+function montarFiltros() {
+  const ops = [`<option value="todos">Todas as bacias</option>`];
+  for (const b of BACIAS) {
+    const rs = RIOS.filter(r => r.bacia === b.id && ESTACOES.some(e => e.rio === r.nome && temChuva(e.codigo)));
+    ops.push(`<optgroup label="Bacia do ${esc(b.rio.replace(/^Rio /, ""))}"><option value="b:${esc(b.id)}">Toda a bacia do ${esc(b.rio.replace(/^Rio /, ""))}</option>` +
+      rs.map(r => `<option value="r:${esc(r.nome)}">${esc(r.nome)}${r.tipo === "principal" && RIOS.some(y => y.pai === r.nome) ? " (+ afluentes)" : ""}</option>`).join("") + "</optgroup>");
+  }
+  $("#fRio").innerHTML = ops.join("");
+  $("#fRio").value = est.rio;
+  if ($("#fRio").value !== est.rio) est.rio = $("#fRio").value;   // padrão: Rio Paraitinga e afluentes
+  $("#fRio").onchange = e => { est.rio = e.target.value; desenhar(); };
+  const origens = [...new Set(ESTACOES.filter(e => temChuva(e.codigo)).map(e => e.operadora))];
+  $("#fOrigem").innerHTML = `<option value="todas">Todas as origens</option>` + origens.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join("");
+  $("#fOrigem").onchange = e => { est.origem = e.target.value; desenhar(); };
+  document.querySelectorAll("#fTipo button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#fTipo button").forEach(x => x.classList.toggle("on", x === b)); est.tipo = b.dataset.v; desenhar();
+  });
+  document.querySelectorAll("#periodos button").forEach(b => b.onclick = () => {
+    document.querySelectorAll("#periodos button").forEach(x => x.classList.toggle("on", x === b)); est.per = b.dataset.p; desenhar();
+  });
+  $("#rios").onclick = e => { const c = e.target.closest(".rcard"); if (!c) return; est.rio = "r:" + c.dataset.rio; $("#fRio").value = est.rio; desenhar(); };
+}
+
+(async () => {
+  try {
+    await carregarEstacoes();
+    await Promise.all(ESTACOES.flatMap(e => [historicoHoras(e), historicoDias(e)]));
+    const sp = ESTACOES.filter(e => e.fonte === "spaguas" && e.id_chuva), ana = ESTACOES.filter(e => e.fonte === "ana");
+    await Promise.all([
+      aoVivoSibh(sp).catch(() => aoVivoFalhou.push("SP Águas")),
+      Promise.all(ana.map(e => aoVivoAna(e).catch(() => null))).then(r => { if (ana.length && r.every(x => x === null)) aoVivoFalhou.push("ANA"); }),
+    ]);
+    juntarDias();
+    if (aoVivoFalhou.length) { $("#estado").hidden = false; $("#estado").textContent = `Não foi possível buscar agora as leituras da ${aoVivoFalhou.join(" e da ")}; os números usam o histórico do site (atualizado às 06:20).`; }
+    montarFiltros();
+    desenhar();
+  } catch (err) {
+    $("#faixa").textContent = "Não foi possível carregar os dados agora. Tente de novo em alguns minutos.";
+    console.error(err);
+  }
+})();
+}
+</script>
+</body>
+</html>
