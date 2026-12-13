@@ -76,7 +76,7 @@ def sitemap():
     """public/sitemap.xml: página inicial, painel de cada rio visível e as páginas de texto."""
     hoje = date.today().isoformat()
     paginas = [("", "1.0"), *((f"{b['id']}/", "0.9") for b in bacias() if not b.get("oculta")),
-               ("chuva/", "0.6"), ("privacidade.html", "0.2"), ("termos.html", "0.2")]
+               ("privacidade.html", "0.2"), ("termos.html", "0.2")]
     linhas = [f"  <url><loc>{SITE}{p}</loc><lastmod>{hoje}</lastmod><changefreq>{'yearly' if p.endswith('.html') else 'hourly'}</changefreq><priority>{pr}</priority></url>"
               for p, pr in paginas]
     (PUBLIC / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
