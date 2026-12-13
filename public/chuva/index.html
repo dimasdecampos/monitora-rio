@@ -115,7 +115,7 @@
       <div><label class="rot" for="fOrigem">Origem da medição</label><select id="fOrigem"><option value="todas">Todas as origens</option></select></div>
     </div>
     <div class="periodos" id="periodos" role="group" aria-label="Período">
-      <button data-p="curto" class="on">24 h · 48 h · 72 h</button><button data-p="24h">24 h</button><button data-p="48h">48 h</button><button data-p="72h">72 h</button><button data-p="semana">Semana</button><button data-p="mes">Mês</button><button data-p="ano">Ano</button>
+      <button data-p="24h" class="on">24 h</button><button data-p="48h">48 h</button><button data-p="72h">72 h</button><button data-p="semana">Semana</button><button data-p="mes">Mês</button><button data-p="ano">Ano</button>
     </div>
     <div class="faixa" id="faixa">Buscando leituras…</div>
     <div class="estado" id="estado" hidden></div>
@@ -260,7 +260,6 @@ function juntarDias() {
 
 // ---------- estado e períodos ----------
 const PER = {
-  curto:  { h: 72, grupo: "hora", nome: "últimas 24 h, 48 h e 72 h" },
   "24h":  { h: 24, grupo: "hora", nome: "últimas 24 horas" },
   "48h":  { h: 48, grupo: "hora", nome: "últimas 48 horas" },
   "72h":  { h: 72, grupo: "hora", nome: "últimas 72 horas" },
@@ -268,7 +267,7 @@ const PER = {
   mes:    { d: 30, grupo: "dia", nome: "últimos 30 dias" },
   ano:    { m: 12, grupo: "mes", nome: "últimos 12 meses" },
 };
-const est = { rio: "r:Rio Paraitinga", tipo: "todos", origem: "todas", per: "curto", ord: "h72", dir: -1 };
+const est = { rio: "r:Rio Paraitinga", tipo: "todos", origem: "todas", per: "24h", ord: "tot", dir: -1 };
 
 const chavesHoras = n => Array.from({ length: n }, (_, i) => chaveHora(T_AGORA - (n - 1 - i) * H));
 const chavesDias = n => Array.from({ length: n }, (_, i) => diaDe(T_AGORA - (n - 1 - i) * 864e5));
