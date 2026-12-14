@@ -208,17 +208,24 @@ function grafico(serie, cotas, alaga, ini, fim) {
     rotulos += nomeLinha(a.cm, a.nome, estiloNome(a.cm));
   }
   // linha do nível (interrompe onde a régua ficou mais de 1 h sem leitura)
-  let d = "", ant = null;
-  for (const l of serie) { d += `${ant && l.t - ant <= H ? "L" : "M"}${x(l.t).toFixed(1)} ${y(l.v).toFixed(1)}`; ant = l.t; }
+  // o desenho é suavizado pela média de até 1 h para cada lado (tira o serrilhado da régua); a janela encolhe
+  // nas pontas, então o primeiro e o último ponto são a leitura exata, e os números escritos também
+  const trechos = [];
+  for (const l of serie) { const tr = trechos.at(-1); if (tr && l.t - tr.at(-1).t <= H) tr.push(l); else trechos.push([l]); }
+  let d = "";
+  for (const tr of trechos) tr.forEach((l, i) => {
+    const meia = Math.min(H, l.t - tr[0].t, tr.at(-1).t - l.t), perto = tr.filter(o => Math.abs(o.t - l.t) <= meia);
+    d += `${i ? "L" : "M"}${x(l.t).toFixed(1)} ${y(perto.reduce((a, o) => a + o.v, 0) / perto.length).toFixed(1)}`;
+  });
   const u = serie.at(-1);
-  s += `<path d="${d}" fill="none" stroke="var(--nivel)" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>` +
-    `<circle cx="${x(u.t)}" cy="${y(u.v)}" r="9" fill="var(--nivel)" stroke="var(--fundo)" stroke-width="3"/>` + rotulos;
+  s += `<path d="${d}" fill="none" stroke="var(--nivel)" stroke-width="${cel ? 6 : 10}" stroke-linejoin="round" stroke-linecap="round"/>` +
+    `<circle cx="${x(u.t)}" cy="${y(u.v)}" r="${cel ? 9 : 12}" fill="var(--nivel)" stroke="var(--fundo)" stroke-width="3"/>` + rotulos;
   // pico das 72 h, quando o rio já baixou dele
   const pico = serie.reduce((a, l) => l.v > a.v ? l : a);
   // o rótulo fica centrado no pico, mas sem sair do gráfico (largura estimada pelo número de letras)
   const txtPico = `pico ${fmt(pico.v / 100)} m · ${dia(pico.t)} ${hora(pico.t)}`, mPico = txtPico.length * (cel ? 14 : 27) * .31;
   const xPico = Math.min(Math.max(x(pico.t), E + mPico), L - D - mPico);
-  if (pico.v - u.v >= 5) s += `<circle cx="${x(pico.t)}" cy="${y(pico.v)}" r="6" fill="var(--nivel)"/>` +
+  if (pico.v - u.v >= 5) s += `<circle cx="${x(pico.t)}" cy="${y(pico.v)}" r="${cel ? 6 : 8}" fill="var(--nivel)"/>` +
     `<text x="${xPico}" y="${y(pico.v) - 12}" text-anchor="middle" style="fill:var(--tinta);font-weight:700;paint-order:stroke;stroke:var(--fundo);stroke-width:8px">pico ${fmt(pico.v / 100)} m · ${dia(pico.t)} ${hora(pico.t)}</text>`;
   // eixo do tempo: o nome de cada dia no meio do trecho daquele dia, e uma linha fina na virada, atrás de tudo
   const dias = [];
