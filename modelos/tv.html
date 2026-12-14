@@ -343,6 +343,25 @@ async function chuvaPrevista() {
   return { p24: media("p24"), p48: media("p48") };
 }
 
+// régua principal parada: completa com a régua da ANA da cidade (config.reserva), convertida para a escala da principal e
+// acertada pela última leitura dela (igual ao painel); sai assim que a principal volta. Os pontos estimados levam `est`
+let estimados = [];
+async function completarPelaReserva() {
+  const u = ultimo[P]?.at(-1), r = config.reserva, c = config.conversoes?.[r];
+  if (!c || estacoes[r]?.fonte !== "ana" || (u && Date.now() - u.t <= (estacoes[P].atraso_max_horas || 1) * 36e5)) { estimados = []; return; }
+  try {
+    const res = (await buscarAna(r, 2)).nivel.map(l => ({ t: l.t, v: (l.v - c[0]) / c[1] }));
+    let dif = 0;
+    if (u && res.length) {
+      const l = res.reduce((m, x) => Math.abs(x.t - u.t) < Math.abs(m.t - u.t) ? x : m), d = u.v - l.v;
+      if (Math.abs(l.t - u.t) <= 30 * 6e4 && Math.abs(d) <= 50) dif = d;
+    }
+    estimados = res.filter(l => !u || l.t > u.t).map(l => ({ t: l.t, v: Math.round(l.v + dif), est: true }));
+  } catch {}   // a ANA não respondeu: fica com o que já tinha
+}
+// leituras da régua principal, completadas pelas estimadas
+const seriePrincipal = () => { const ls = ultimo[P] || [], fim = ls.at(-1)?.t ?? 0; return [...ls, ...estimados.filter(l => l.t > fim)]; };
+
 // ---------- desenho ----------
 function desenharAgora(ls, chuva) {
   const e = estacoes[P], u = ls.at(-1);
@@ -358,14 +377,15 @@ function desenharAgora(ls, chuva) {
   else if (taxa != null && taxa >= 2) { txt = "Subindo"; cls = "sobe"; seta = "▲"; }
   else if (taxa != null && taxa <= -2) { txt = "Baixando"; cls = "desce"; seta = "▼"; }
   $("#sTend").innerHTML = taxa == null ? "" : `<b class="${cls}">${seta} ${txt}</b><span>${Math.round(taxa) > 0 ? "+" : ""}${fmt(Math.round(taxa) || 0, 0)} cm/h</span>`;
-  $("#sHora").textContent = `Leitura das ${hhmm(u.t)} · ${e.operadora}`;
+  $("#sHora").textContent = `Leitura das ${hhmm(u.t)} · ${u.est ? "estimado pela régua da ANA" : e.operadora}`;
 
   // aviso de leitura atrasada ou de régua parada no mesmo valor por muitas horas (possível sensor travado)
   let parado = u.t;
   for (let k = ls.length - 2; k >= 0 && ls[k].v === u.v; k--) parado = ls[k].t;
   const hParado = (u.t - parado) / 36e5;
   $("#sNota").textContent = atrasada ? `⚠ Sem leitura nova ${ha(horas)}: o nível real pode ser outro.`
-    : hParado >= 6 && !["normal", "sem"].includes(st.chave) ? `⚠ A régua marca o mesmo valor ${ha(hParado)}: pode estar travada. Confira com a Defesa Civil.` : "";
+    : hParado >= 6 && !["normal", "sem"].includes(st.chave) ? `⚠ A régua marca o mesmo valor ${ha(hParado)}: pode estar travada. Confira com a Defesa Civil.`
+    : u.est ? `⚠ A ${curto(P)} está sem transmitir: valor estimado pela régua da ANA.` : "";
   marcarVivo(atrasada ? "atraso" : "ok", atrasada ? `Sem leitura nova ${ha(horas)}` : `Ao vivo · ${ha(horas)}`);
 
   // números rápidos das últimas 48 h
@@ -482,7 +502,7 @@ function marcarVivo(tipo, txt) { $("#vivo").className = "vivo " + tipo; $("#vivo
 
 // ---------- ciclo ----------
 let ultimo = null;
-function desenharTudo() { if (!ultimo) return; desenharAgora(ultimo[P] || [], ultimo.chuva); ajustarEmPe(); desenharGrafico(ultimo[P] || []); desenharAcima(ultimo); }
+function desenharTudo() { if (!ultimo) return; const ls = seriePrincipal(); desenharAgora(ls, ultimo.chuva); ajustarEmPe(); desenharGrafico(ls); desenharAcima(ultimo); }
 // chuva prevista: pedida junto com as réguas (que podem demorar) e, se o Open-Meteo falhar
 // (ex.: 503 passageiro), tenta de novo em 30 s, 1 min, 1,5 min… em vez de ficar com "—" até a próxima rodada
 let chuvaTentativa = null;
@@ -503,8 +523,10 @@ async function atualizarChuva(tentativa = 0) {
 }
 async function atualizar() {
   atualizarChuva();
-  try { ultimo = await buscarTudo(); desenharTudo(); }
-  catch (err) { marcarVivo("erro", "Sem conexão com a fonte de dados · tentando de novo"); }
+  let falhou = false;
+  try { ultimo = await buscarTudo(); } catch { falhou = true; }
+  if (ultimo) { await completarPelaReserva(); desenharTudo(); }   // com a SP Águas fora, a ANA ainda atualiza o nível
+  if (falhou) marcarVivo("erro", "Sem conexão com a fonte de dados · tentando de novo");
 }
 function relogio() {
   const d = new Date();
@@ -530,7 +552,7 @@ function ajustarEmPe() {
   const topo = g.getBoundingClientRect().top + scrollY;
   document.documentElement.style.setProperty("--altura-grafico", Math.max(200, innerHeight - topo - 10) + "px");
 }
-let redim; addEventListener("resize", () => { clearTimeout(redim); redim = setTimeout(() => { ajustarEmPe(); ultimo && desenharGrafico(ultimo[P] || []); }, 200); });
+let redim; addEventListener("resize", () => { clearTimeout(redim); redim = setTimeout(() => { ajustarEmPe(); ultimo && desenharGrafico(seriePrincipal()); }, 200); });
 
 (async function iniciar() {
   document.documentElement.dataset.theme = new URLSearchParams(location.search).get("tema") || ler("tema", "dark");
