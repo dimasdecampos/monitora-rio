@@ -138,6 +138,8 @@
     td .selo { min-width: 0; }
     td .selo.liso { padding-left: 0; }
   }
+  .gota.flor { background: #f5b800; overflow: hidden; }
+  .gota.flor svg { width: 92%; height: 92%; }
 </style>
 </head>
 <body>
@@ -321,7 +323,7 @@ async function montar() {
   };
   document.documentElement.style.setProperty("--cor", cor);
   document.querySelector("#card").innerHTML = `
-    <header><span class="gota"><svg viewBox="0 0 14 16" aria-hidden="true"><path d="M7 1C7 1 1.5 7.2 1.5 10.4a5.5 5.5 0 0 0 11 0C12.5 7.2 7 1 7 1Z" fill="currentColor"/></svg></span>
+    <header><span class="gota flor" title="slparaitinga"><svg viewBox="-24 -23 48 48" aria-hidden="true"><g fill="#22a35a"><ellipse rx="4.5" ry="10" cy="-13" transform="rotate(36)"/><ellipse rx="4.5" ry="10" cy="-13" transform="rotate(252)"/></g><g fill="#e5243b"><ellipse rx="6.5" ry="10" cy="-9" transform="rotate(0)"/><ellipse rx="6.5" ry="10" cy="-9" transform="rotate(72)"/><ellipse rx="6.5" ry="10" cy="-9" transform="rotate(144)"/><ellipse rx="6.5" ry="10" cy="-9" transform="rotate(216)"/><ellipse rx="6.5" ry="10" cy="-9" transform="rotate(288)"/></g><circle r="5.5" fill="#ffd23f"/><g fill="#fff"><circle r="1.1" cy="-2.4"/><circle r="1.1" cx="2.3" cy=".8"/><circle r="1.1" cx="-2.3" cy=".8"/></g></svg></span>
       <div><small>São Luiz do Paraitinga</small><h1>Rio Paraitinga</h1></div><span class="marca">Monitor dos Rios</span></header>
     <section class="bloco destaque">
     ${tempo ? (({ nome, svg }) => `<div class="tempo" title="Tempo agora (Open-Meteo)">${svg}<b>${nome}<i class="t-junto"> · ${tempo.temp}°</i></b><span class="t-so">${tempo.temp} °C</span><span>${tempo.mm24 >= .5 ? `${fmt(tempo.mm24, 0)} mm em 24 h` : "sem chuva em 24 h"}</span></div>`)(iconeTempo(tempo.cod, tempo.dia)) : ""}
