@@ -23,6 +23,33 @@
   .destaque::before { content: ""; position: absolute; inset: -110px -110px auto auto; width: 440px; height: 440px; border-radius: 50%;
     background: radial-gradient(circle, color-mix(in srgb, var(--cor) 24%, transparent), transparent 70%); }
   .destaque > * { position: relative; }
+  .destaque { padding-bottom: 40px; }
+  /* água correndo no pé do bloco: duas ondas em sentidos opostos (o desenho tem dois ciclos iguais, então andar
+     metade da largura emenda sem pulo). Quem pediu menos movimento no aparelho vê as ondas paradas */
+  .destaque > .ondas { position: absolute; left: 0; right: 0; bottom: 0; height: 38px; pointer-events: none; overflow: hidden; }
+  .ondas svg { position: absolute; bottom: 0; left: 0; width: 200%; height: 100%; animation: onda 10s linear infinite; }
+  .ondas svg + svg { height: 75%; animation-duration: 15s; animation-direction: reverse; }
+  @keyframes onda { to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { .ondas svg { animation: none; } }
+  /* tempo agora (Open-Meteo), no canto do bloco do nível, com ícone animado */
+  .destaque > .tempo { position: absolute; top: 16px; right: 22px; width: 150px; text-align: center; line-height: 1.15; }
+  .tempo svg { width: 104px; height: 104px; display: block; margin: 0 auto -4px; overflow: visible; }
+  .tempo b { display: block; font-size: 22px; white-space: nowrap; }
+  .tempo i { font-style: normal; }
+  .t-junto { display: none; }
+  .tempo span { display: block; font-size: 19px; color: var(--tinta-2); }
+  .tempo .raios { transform-origin: 50px 50px; animation: gira 24s linear infinite; }
+  .tempo .nuvem { animation: deriva 5s ease-in-out infinite alternate; }
+  .tempo .nuvem.atras { animation-duration: 7s; animation-direction: alternate-reverse; }
+  .tempo .pingo { animation: cai 1.1s linear infinite; }
+  .tempo .pingo:nth-of-type(2) { animation-delay: -.37s; } .tempo .pingo:nth-of-type(3) { animation-delay: -.74s; }
+  .tempo .relampago { animation: pisca 3.2s infinite; }
+  .tempo .nevoa { animation: deriva 4s ease-in-out infinite alternate; }
+  @keyframes gira { to { transform: rotate(360deg); } }
+  @keyframes deriva { from { transform: translateX(-4px); } to { transform: translateX(4px); } }
+  @keyframes cai { from { transform: translateY(-4px); opacity: 0; } 25% { opacity: 1; } to { transform: translateY(14px); opacity: 0; } }
+  @keyframes pisca { 0%, 86%, 94%, 100% { opacity: 1; } 88%, 92% { opacity: .15; } 90% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .tempo * { animation: none !important; } }
   h1 { font-size: 40px; font-weight: 750; line-height: 1.15; letter-spacing: -.01em; }
   .nota { font-size: 28px; color: var(--tinta-2); }
   .agora { display: flex; align-items: flex-end; gap: 36px; }
@@ -62,6 +89,14 @@
     body { width: auto; height: auto; overflow: auto; }
     main { height: auto; max-width: 720px; margin: 0 auto; padding: 12px; gap: 12px; }
     .bloco { padding: 12px; border-radius: 16px; }
+    .destaque { padding-bottom: 30px; }
+    .destaque > .ondas { height: 26px; }
+    .destaque > .tempo { top: 10px; right: 10px; width: 84px; }
+    .tempo svg { width: 60px; height: 60px; margin-bottom: -2px; }
+    .tempo b { font-size: 13px; }
+    .t-junto { display: inline; }
+    .t-so { display: none !important; }
+    .tempo span { font-size: 11.5px; }
     .gota { width: 40px; height: 40px; border-radius: 11px; }
     .gota svg { width: 19px; height: 22px; }
     header small { font-size: 13px; }
@@ -92,6 +127,16 @@
     td:nth-child(2) { padding-left: 8px; }
     td:nth-child(3) { width: auto; padding-right: 0; }
     footer { font-size: 14px; margin-top: 4px; }
+  }
+  @media (max-width: 479px) {
+    thead { display: none; }
+    tr { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 6px 10px; border-top: 1px solid var(--linha); padding: 10px 0; }
+    td, td:first-child, td:nth-child(2), td:nth-child(3) { border: 0; padding: 0; width: auto; text-align: left; }
+    td:nth-child(3) { grid-row: 1; grid-column: 2; text-align: right; }
+    td:nth-child(4) { text-align: right; }
+    td:first-child { font-weight: 650; }
+    td .selo { min-width: 0; }
+    td .selo.liso { padding-left: 0; }
   }
 </style>
 </head>
@@ -144,7 +189,15 @@ function tendencia(s) {
 
 function grafico(serie, cotas, alaga, ini, fim) {
   const cel = estreito.matches, quadro = document.querySelector("#card"), css = getComputedStyle(quadro);
-  const L = cel ? quadro.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - 26 : 974, E = cel ? 38 : 74, D = cel ? 120 : 232, hN = cel ? 340 : 462;
+  const L = cel ? quadro.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - 26 : 974, E = cel ? 38 : 74, hN = cel ? 340 : 436;
+  // celular estreito: os nomes das linhas vão para dentro do gráfico, em cima de cada linha, e a curva fica com a largura toda
+  const dentro = cel && L < 520, D = dentro ? 14 : cel ? 120 : 232;
+  // o nome vai na ponta (esquerda ou direita) em que a curva passa mais longe da linha, para não ficar em cima dela
+  const nomeLinha = (v, nome, estilo) => {
+    if (!dentro) return `<text x="${L - D + 14}" y="${y(v) + (cel ? 4 : 8)}" style="${estilo}">${nome}</text>`;
+    const longe = l => Math.abs(y(l.v) - y(v) + 10), dir = longe(serie.at(-1)) > longe(serie[0]);
+    return `<text x="${dir ? L - D - 4 : E + 4}" y="${y(v) - 5}" text-anchor="${dir ? "end" : "start"}" style="${estilo};font-size:12px;paint-order:stroke;stroke:var(--fundo);stroke-width:4px">${nome}</text>`;
+  };
   // as quatro cotas ficam sempre no gráfico: dá para ver quanto falta (ou quanto passou) da mais alta
   const vals = serie.map(l => l.v), marcas = [...FAIXAS.map(([k]) => cotas[k]).filter(c => c != null), ...alaga.map(a => a.cm)];
   // a escala é real só na faixa em que o rio andou nas 72 h (a curva precisa dela para não distorcer). As linhas
@@ -165,13 +218,13 @@ function grafico(serie, cotas, alaga, ini, fim) {
     s += `<line x1="${E}" x2="${L - D}" y1="${y(c)}" y2="${y(c)}" stroke="${cor}" stroke-width="2" stroke-dasharray="8 6"/>` +
       `<text x="0" y="${y(c) + 6}">${fmt(c / 100)}</text>`;
     // os nomes ficam numa coluna à direita do gráfico, fora do caminho da curva
-    rotulos += `<text x="${L - D + 14}" y="${y(c) + (cel ? 4 : 8)}" style="fill:var(--tinta-2)">${nome}</text>`;
+    rotulos += nomeLinha(c, nome, "fill:var(--tinta-2)");
   }
   // o que já alagou em outras cheias: pontilhado cinza, para não confundir com as cotas oficiais
   for (const a of alaga) {
     s += `<line x1="${E}" x2="${L - D}" y1="${y(a.cm)}" y2="${y(a.cm)}" stroke="var(--alaga)" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>` +
       `<text x="0" y="${y(a.cm) + 6}">${fmt(a.cm / 100)}</text>`;
-    rotulos += `<text x="${L - D + 14}" y="${y(a.cm) + (cel ? 4 : 8)}" style="fill:var(--tinta);font-weight:650">${a.nome}</text>`;
+    rotulos += nomeLinha(a.cm, a.nome, "fill:var(--tinta);font-weight:650");
   }
   // linha do nível (interrompe onde a régua ficou mais de 1 h sem leitura)
   let d = "", ant = null;
@@ -181,8 +234,11 @@ function grafico(serie, cotas, alaga, ini, fim) {
     `<circle cx="${x(u.t)}" cy="${y(u.v)}" r="9" fill="var(--nivel)" stroke="var(--fundo)" stroke-width="3"/>` + rotulos;
   // pico das 72 h, quando o rio já baixou dele
   const pico = serie.reduce((a, l) => l.v > a.v ? l : a);
+  // o rótulo fica centrado no pico, mas sem sair do gráfico (largura estimada pelo número de letras)
+  const txtPico = `pico ${fmt(pico.v / 100)} m · ${dia(pico.t)} ${hora(pico.t)}`, mPico = txtPico.length * (cel ? 13 : 23) * .31;
+  const xPico = Math.min(Math.max(x(pico.t), E + mPico), L - D - mPico);
   if (pico.v - u.v >= 5) s += `<circle cx="${x(pico.t)}" cy="${y(pico.v)}" r="6" fill="var(--nivel)"/>` +
-    `<text x="${x(pico.t)}" y="${y(pico.v) - 12}" text-anchor="${x(pico.t) > L - D - (cel ? 100 : 160) ? "end" : x(pico.t) < E + 90 ? "start" : "middle"}" style="fill:var(--tinta);font-weight:700;paint-order:stroke;stroke:var(--fundo);stroke-width:8px">pico ${fmt(pico.v / 100)} m · ${dia(pico.t)} ${hora(pico.t)}</text>`;
+    `<text x="${xPico}" y="${y(pico.v) - 12}" text-anchor="middle" style="fill:var(--tinta);font-weight:700;paint-order:stroke;stroke:var(--fundo);stroke-width:8px">pico ${fmt(pico.v / 100)} m · ${dia(pico.t)} ${hora(pico.t)}</text>`;
   // eixo do tempo: o nome de cada dia no meio do trecho daquele dia, e uma linha fina na virada, atrás de tudo
   const dias = [];
   for (let a = ini; a < fim;) { const v = new Date(a); v.setHours(24, 0, 0, 0); const b = Math.min(fim, +v); dias.push({ a, b }); a = b; }
@@ -199,6 +255,36 @@ function grafico(serie, cotas, alaga, ini, fim) {
   return `<svg viewBox="0 0 ${L} ${hN + 36}" role="img" aria-label="Nível do rio nas últimas 72 horas">${s}</svg>`;
 }
 
+// tempo agora no ponto da régua principal (Open-Meteo); se não responder, o card sai sem ele
+async function tempoAgora(lat, lon) {
+  const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,is_day&hourly=precipitation&forecast_hours=24&timezone=America%2FSao_Paulo`, { signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error(r.status);
+  const d = await r.json();
+  return { cod: d.current.weather_code, dia: d.current.is_day === 1, temp: Math.round(d.current.temperature_2m),
+    mm24: d.hourly.precipitation.reduce((a, v) => a + (v || 0), 0) };
+}
+// código WMO -> nome curto e desenho (sol, lua, nuvem, chuva, raio, neblina), tudo em 100×100
+function iconeTempo(cod, dia) {
+  const nuvem = (cor, extra = "") => `<path class="nuvem ${extra}" d="M27 72h46a14 14 0 0 0 1-28 21 21 0 0 0-40-5 16.5 16.5 0 0 0-7 33Z" fill="${cor}"/>`;
+  const raios = Array.from({ length: 8 }, (_, i) => { const a = i * Math.PI / 4;
+    return `<line x1="${50 + 27 * Math.cos(a)}" y1="${50 + 27 * Math.sin(a)}" x2="${50 + 36 * Math.cos(a)}" y2="${50 + 36 * Math.sin(a)}"/>`; }).join("");
+  const sol = (esc = 1, dx = 0, dy = 0) => `<g transform="translate(${dx} ${dy}) translate(50 50) scale(${esc}) translate(-50 -50)"><g class="raios" stroke="#f5a700" stroke-width="5" stroke-linecap="round">${raios}</g><circle cx="50" cy="50" r="18" fill="#fbbf24"/></g>`;
+  const lua = (dx = 0, dy = 0) => `<path transform="translate(${dx} ${dy})" d="M58 22a28 28 0 1 0 22 42 23 23 0 0 1-22-42Z" fill="#a9b6d3"/>`;
+  const astro = (e, dx, dy) => dia ? sol(e, dx, dy) : lua(dx, dy);
+  const chuva = n => [36, 50, 64].slice(0, n).map(x => `<line class="pingo" x1="${x}" y1="${76}" x2="${x - 4}" y2="${86}" stroke="#2a78d6" stroke-width="4.5" stroke-linecap="round"/>`).join("");
+  const sobe = s => `<g transform="translate(0 -8)">${s}</g>`;
+  let nome, s;
+  if (cod === 0) [nome, s] = [dia ? "Sol" : "Céu limpo", dia ? sol() : lua(-4, 0)];
+  else if (cod <= 2) [nome, s] = [dia ? "Sol e nuvens" : "Poucas nuvens", astro(.7, -14, -14) + `<g transform="translate(8 6) scale(.85)">${nuvem("#d6dde7")}</g>`];
+  else if (cod === 3) [nome, s] = ["Nublado", `<g transform="translate(-12 -10) scale(.8)">${nuvem("#c3ccd8", "atras")}</g>` + nuvem("#a9b4c3")];
+  else if (cod <= 48) [nome, s] = ["Neblina", sobe(nuvem("#c3ccd8")) + `<g class="nevoa" stroke="#a9b4c3" stroke-width="4.5" stroke-linecap="round"><line x1="22" y1="80" x2="70" y2="80"/><line x1="32" y1="90" x2="80" y2="90"/></g>`];
+  else if (cod <= 57) [nome, s] = ["Garoa", sobe(nuvem("#a9b4c3")) + chuva(2)];
+  else if (cod <= 67 || (cod >= 80 && cod <= 82)) [nome, s] = [cod >= 80 ? "Pancadas" : "Chuva", sobe(nuvem("#8d99aa")) + chuva(3)];
+  else if (cod >= 95) [nome, s] = ["Tempestade", sobe(nuvem("#6f7b8d")) + `<path class="relampago" d="M52 62 40 82h11l-5 16 17-22H52l6-14Z" fill="#fbbf24"/>` + chuva(2)];
+  else [nome, s] = ["Nublado", nuvem("#a9b4c3")];
+  return { nome, svg: `<svg viewBox="0 0 100 100" aria-hidden="true">${s}</svg>` };
+}
+
 async function montar() {
   const cfg = await (await fetch("config.json", { cache: "no-cache" })).json();
   const est = cfg.rios.flatMap(r => r.estacoes), P = est.find(e => e.codigo === cfg.principal);
@@ -207,7 +293,9 @@ async function montar() {
   const impactos = cfg.impactos ? await fetch(cfg.impactos).then(r => r.json()).catch(() => null) : null;
   const alaga = (impactos?.niveis || []).filter(n => n.tipo === "registro" && n.cm > P.cotas_cm.extravasamento)
     .map(n => ({ cm: n.cm, nome: n.titulo.replace("Água na ", "").replace(" do rio", "").replace(" alagadas", "") }));
+  const tempoP = tempoAgora(P.lat ?? -23.2227, P.lon ?? -45.3121).catch(() => null);
   const niveis = await sibh(todas.map(e => e.id_nivel), HORAS_GRAFICO + 7);
+  const tempo = await tempoP;
   // mesmos cortes do painel: nível negativo e salto de mais de 3 m em poucas horas são defeito
   const limpar = s => s.filter(l => l.v >= 0).reduce((a, l) => { const b = a.at(-1); if (!(b && Math.abs(l.v - b.v) > 300 && l.t - b.t <= 6 * H)) a.push(l); return a; }, []);
   let serie = limpar(niveis[P.id_nivel] || []), estimado = false;
@@ -236,6 +324,8 @@ async function montar() {
     <header><span class="gota"><svg viewBox="0 0 14 16" aria-hidden="true"><path d="M7 1C7 1 1.5 7.2 1.5 10.4a5.5 5.5 0 0 0 11 0C12.5 7.2 7 1 7 1Z" fill="currentColor"/></svg></span>
       <div><small>São Luiz do Paraitinga</small><h1>Rio Paraitinga</h1></div><span class="marca">Monitor dos Rios</span></header>
     <section class="bloco destaque">
+    ${tempo ? (({ nome, svg }) => `<div class="tempo" title="Tempo agora (Open-Meteo)">${svg}<b>${nome}<i class="t-junto"> · ${tempo.temp}°</i></b><span class="t-so">${tempo.temp} °C</span><span>${tempo.mm24 >= .5 ? `${fmt(tempo.mm24, 0)} mm em 24 h` : "sem chuva em 24 h"}</span></div>`)(iconeTempo(tempo.cod, tempo.dia)) : ""}
+    <div class="ondas" aria-hidden="true"><svg viewBox="0 0 1200 40" preserveAspectRatio="none"><path d="M0 20Q50 4 100 20T200 20T300 20T400 20T500 20T600 20T700 20T800 20T900 20T1000 20T1100 20T1200 20V40H0Z" fill="color-mix(in srgb, var(--acento) 14%, transparent)"/></svg><svg viewBox="0 0 1200 40" preserveAspectRatio="none"><path d="M0 20Q50 4 100 20T200 20T300 20T400 20T500 20T600 20T700 20T800 20T900 20T1000 20T1100 20T1200 20V40H0Z" fill="color-mix(in srgb, var(--acento) 22%, transparent)"/></svg></div>
     <div class="agora">
       <div class="nivel">${fmt(u.v / 100)}<small>m</small></div>
       <div class="situacao">
