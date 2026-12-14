@@ -57,7 +57,7 @@
   td:nth-child(3) { width: 100%; padding-right: 36px; }
   h2 { font-size: 26px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; color: var(--tinta-3); margin: 0 0 6px; }
   svg { display: block; width: 100%; flex: none; }
-  svg text { font-size: 23px; fill: var(--tinta-3); font-family: inherit; }
+  svg text { font-size: 27px; fill: var(--tinta-3); font-family: inherit; }
   table { width: 100%; border-collapse: collapse; font-size: 28px; line-height: 1.22; }
   th { font-size: 23px; font-weight: 650; color: var(--tinta-3); text-align: right; padding-bottom: 0; }
   td { border-top: 1px solid var(--linha); padding: 2px 0; text-align: right; white-space: nowrap; }
@@ -91,7 +91,7 @@
     .tend.selo { padding: 3px 14px 4px; }
     .nota { margin-top: 6px; }
     h2 { font-size: 13px; margin: 2px 0 8px; }
-    svg text { font-size: 13px; }
+    svg text { font-size: 14px; }
     table { font-size: clamp(13px, 3.8vw, 18px); }
     th { font-size: 13px; padding: 0 0 4px 8px; }
     th:first-child { padding-left: 0; }
@@ -166,14 +166,14 @@ function tendencia(s) {
 
 function grafico(serie, cotas, alaga, ini, fim) {
   const cel = estreito.matches, quadro = document.querySelector("#card"), css = getComputedStyle(quadro);
-  const L = cel ? quadro.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - 26 : 974, E = cel ? 38 : 74, hN = cel ? 340 : 436;
+  const L = cel ? quadro.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - 26 : 974, E = cel ? 40 : 78, hN = cel ? 340 : 432;
   // celular estreito: os nomes das linhas vão para dentro do gráfico, em cima de cada linha, e a curva fica com a largura toda
-  const dentro = cel && L < 520, D = dentro ? 14 : cel ? 120 : 232;
+  const dentro = cel && L < 520, D = dentro ? 14 : cel ? 130 : 250;
   // o nome vai na ponta (esquerda ou direita) em que a curva passa mais longe da linha, para não ficar em cima dela
   const nomeLinha = (v, nome, estilo) => {
     if (!dentro) return `<text x="${L - D + 14}" y="${y(v) + (cel ? 4 : 8)}" style="${estilo}">${nome}</text>`;
     const longe = l => Math.abs(y(l.v) - y(v) + 10), dir = longe(serie.at(-1)) > longe(serie[0]);
-    return `<text x="${dir ? L - D - 4 : E + 4}" y="${y(v) - 5}" text-anchor="${dir ? "end" : "start"}" style="${estilo};font-size:12px;paint-order:stroke;stroke:var(--fundo);stroke-width:4px">${nome}</text>`;
+    return `<text x="${dir ? L - D - 4 : E + 4}" y="${y(v) - 5}" text-anchor="${dir ? "end" : "start"}" style="${estilo};font-size:13px;paint-order:stroke;stroke:var(--fundo);stroke-width:4px">${nome}</text>`;
   };
   // as quatro cotas ficam sempre no gráfico: dá para ver quanto falta (ou quanto passou) da mais alta
   const vals = serie.map(l => l.v), marcas = [...FAIXAS.map(([k]) => cotas[k]).filter(c => c != null), ...alaga.map(a => a.cm)];
@@ -183,25 +183,29 @@ function grafico(serie, cotas, alaga, ini, fim) {
   const sobra = Math.max(3, (60 - (Math.max(...vals) - Math.min(...vals))) / 2);
   const min = Math.max(0, Math.min(...vals) - sobra), max = Math.max(...vals) + sobra;
   const acima = marcas.filter(c => c > max).sort((a, b) => a - b), abaixo = marcas.filter(c => c < min).sort((a, b) => b - a);
-  const passo = cel ? 26 : 40, folga = cel ? 34 : 56;   // folga: espaço em cima da curva para o rótulo do pico
+  const passo = cel ? 27 : 43, folga = cel ? 36 : 58;   // folga: espaço em cima da curva para o rótulo do pico
   const topo = 16 + Math.max(0, acima.length - 1) * passo + folga, fundo = hN - 8 - abaixo.length * passo;
   const x = t => E + (t - ini) / (fim - ini) * (L - E - D);
   const y = v => v > max ? 16 + (acima.length - 1 - acima.indexOf(v)) * passo : v < min ? fundo + (abaixo.indexOf(v) + 1) * passo
     : topo + (max - v) / (max - min) * (fundo - topo);
   let s = "", rotulos = "";   // rotulos: nomes das cotas
+  // em destaque só a linha em que o rio está agora (a mais alta que o nível atual já alcançou); as outras, iguais
+  const aqui = Math.max(...marcas.filter(c => c <= serie.at(-1).v)), eh = c => c === aqui;
+  const estiloNome = c => eh(c) ? "fill:var(--tinta);font-weight:750" : "fill:var(--tinta-2)";
+  const estiloNum = c => eh(c) ? ' style="fill:var(--tinta);font-weight:750"' : "";
   // linhas das cotas, com o nome
   for (const [k, nome, cor] of FAIXAS) {
     const c = cotas[k]; if (c == null) continue;
-    s += `<line x1="${E}" x2="${L - D}" y1="${y(c)}" y2="${y(c)}" stroke="${cor}" stroke-width="2" stroke-dasharray="8 6"/>` +
-      `<text x="0" y="${y(c) + 6}">${fmt(c / 100)}</text>`;
+    s += `<line x1="${E}" x2="${L - D}" y1="${y(c)}" y2="${y(c)}" stroke="${cor}" stroke-width="${eh(c) ? 5 : 2}" stroke-dasharray="8 6"/>` +
+      `<text x="0" y="${y(c) + 6}"${estiloNum(c)}>${fmt(c / 100)}</text>`;
     // os nomes ficam numa coluna à direita do gráfico, fora do caminho da curva
-    rotulos += nomeLinha(c, nome, "fill:var(--tinta-2)");
+    rotulos += nomeLinha(c, nome, estiloNome(c));
   }
   // o que já alagou em outras cheias: pontilhado cinza, para não confundir com as cotas oficiais
   for (const a of alaga) {
-    s += `<line x1="${E}" x2="${L - D}" y1="${y(a.cm)}" y2="${y(a.cm)}" stroke="var(--alaga)" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>` +
-      `<text x="0" y="${y(a.cm) + 6}">${fmt(a.cm / 100)}</text>`;
-    rotulos += nomeLinha(a.cm, a.nome, "fill:var(--tinta);font-weight:650");
+    s += `<line x1="${E}" x2="${L - D}" y1="${y(a.cm)}" y2="${y(a.cm)}" stroke="var(--alaga)" stroke-width="${eh(a.cm) ? 6 : 3}" stroke-dasharray="2 7" stroke-linecap="round"/>` +
+      `<text x="0" y="${y(a.cm) + 6}"${estiloNum(a.cm)}>${fmt(a.cm / 100)}</text>`;
+    rotulos += nomeLinha(a.cm, a.nome, estiloNome(a.cm));
   }
   // linha do nível (interrompe onde a régua ficou mais de 1 h sem leitura)
   let d = "", ant = null;
@@ -212,7 +216,7 @@ function grafico(serie, cotas, alaga, ini, fim) {
   // pico das 72 h, quando o rio já baixou dele
   const pico = serie.reduce((a, l) => l.v > a.v ? l : a);
   // o rótulo fica centrado no pico, mas sem sair do gráfico (largura estimada pelo número de letras)
-  const txtPico = `pico ${fmt(pico.v / 100)} m · ${dia(pico.t)} ${hora(pico.t)}`, mPico = txtPico.length * (cel ? 13 : 23) * .31;
+  const txtPico = `pico ${fmt(pico.v / 100)} m · ${dia(pico.t)} ${hora(pico.t)}`, mPico = txtPico.length * (cel ? 14 : 27) * .31;
   const xPico = Math.min(Math.max(x(pico.t), E + mPico), L - D - mPico);
   if (pico.v - u.v >= 5) s += `<circle cx="${x(pico.t)}" cy="${y(pico.v)}" r="6" fill="var(--nivel)"/>` +
     `<text x="${xPico}" y="${y(pico.v) - 12}" text-anchor="middle" style="fill:var(--tinta);font-weight:700;paint-order:stroke;stroke:var(--fundo);stroke-width:8px">pico ${fmt(pico.v / 100)} m · ${dia(pico.t)} ${hora(pico.t)}</text>`;
@@ -226,10 +230,10 @@ function grafico(serie, cotas, alaga, ini, fim) {
     // trecho curto nas pontas (dia que mal começou): o nome encosta na linha da virada e avança para fora
     const cabe = xb - xa >= (cel ? 40 : 70), ultimo = i === dias.length - 1;
     const [xt, anc] = cabe ? [(xa + xb) / 2, "middle"] : ultimo ? [xa + 6, "start"] : i === 0 ? [xb - 6, "end"] : [0, ""];
-    if (anc) s += `<text x="${xt.toFixed(1)}" y="${hN + 27}" text-anchor="${anc}" style="fill:var(--tinta-2)">${dia(d.a)}</text>`;
+    if (anc) s += `<text x="${xt.toFixed(1)}" y="${hN + 30}" text-anchor="${anc}" style="fill:var(--tinta-2)">${dia(d.a)}</text>`;
   });
   s = sep + s;
-  return `<svg viewBox="0 0 ${L} ${hN + 36}" role="img" aria-label="Nível do rio nas últimas 72 horas">${s}</svg>`;
+  return `<svg viewBox="0 0 ${L} ${hN + 40}" role="img" aria-label="Nível do rio nas últimas 72 horas">${s}</svg>`;
 }
 
 async function montar() {
