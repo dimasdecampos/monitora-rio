@@ -121,8 +121,20 @@ def leituras_ana(codigo, horas=14):
 def variacao(serie, horas):
     if not serie: return None
     t1, v1 = serie[-1]
-    antes = [v for t, v in serie if abs((t1 - t).total_seconds() - horas * 3600) <= 1800]
-    return v1 - antes[0] if antes else None
+    erro = lambda x: abs((t1 - x[0]).total_seconds() - horas * 3600)
+    t0, v0 = min(serie, key=erro)   # a leitura mais perto de `horas` atrás, com folga de meia hora
+    return v1 - v0 if erro((t0, v0)) <= 1800 else None
+
+
+def pico_recente(serie, volta=20):
+    """Pico da subida atual (ou da última) e o instante em que ela começou: (t, cm), t_vale. Só conta como outra subida
+    quando o rio baixa `volta` cm de um pico e volta a subir `volta` cm; assim um pico fica o mesmo entre uma rodada e outra."""
+    vale = pico = fundo = serie[0]
+    for l in serie[1:]:
+        if pico[1] - fundo[1] >= volta and l[1] - fundo[1] >= volta: vale, pico, fundo = fundo, l, l
+        elif l[1] > pico[1]: pico = fundo = l
+        elif l[1] < fundo[1]: fundo = l
+    return pico, vale[0]
 
 
 def cota_de(cm, cotas):
@@ -285,8 +297,8 @@ def trajetoria(modelo, serie, ctx, agora=None):
     S = lambda a, b: sum(media[max(0, a):max(0, b)])
     xa, xb, xs, xn = math.log1p(S(i - 24, i + 1)), math.log1p(S(i - 72, i + 1)), S(i - 720, i - 72) / 100, H0 / 100
     dc6 = ctx["dc6"] if "B" in ctx["versao"] and ctx["dc6"] is not None else 0
-    # não deixa a previsão abaixo do mínimo dos últimos 7 dias (o painel usa a mesma janela)
-    piso = max(0, min(v for t, v in serie if t >= t1 - timedelta(hours=168)) / 100 - .1)
+    # não deixa a previsão abaixo do mínimo dos últimos 30 dias (o painel usa a mesma janela)
+    piso = max(0, min(v for t, v in serie if t >= t1 - timedelta(hours=720)) / 100 - .1)
     hs, lo, md, hi = [], [], [], []
     for pz in tr["prazos"]:
         h = pz["h"]
@@ -497,17 +509,19 @@ def verificar(bacia, mandar):
         m_ra = (json.loads((comum.pasta(bacia) / cfg["previsao"]["modelo"]).read_text(encoding="utf-8")).get("passarela") or {}).get("rio_acima") or {}
         extras += [c for c in (m_ra.get("cascata") or {}).get("estacoes", {}).values() if c in EST]
     codigos = list(dict.fromkeys([P, *acima, *extras]))
-    # 170 h: a linha de previsão usa o mínimo dos últimos 7 dias (igual ao painel) e as réguas rio acima até 12 h antes
-    s = leituras_sibh([EST[c] for c in codigos if EST[c]["fonte"] == "spaguas"], horas=170)
+    # principal: 30 dias, porque a linha de previsão não desce abaixo do mínimo desse período (igual ao painel);
+    # as réguas rio acima só precisam das últimas horas
+    s = leituras_sibh([EST[c] for c in codigos if c != P and EST[c]["fonte"] == "spaguas"], horas=170)
+    if EST[P]["fonte"] == "spaguas": s.update(leituras_sibh([EST[P]], horas=720))
     for c in codigos:
-        if EST[c]["fonte"] == "ana": s[c] = leituras_ana(c, horas=170 if c == P else 14)
+        if EST[c]["fonte"] == "ana": s[c] = leituras_ana(c, horas=720 if c == P else 14)
 
     # régua principal parada: completa com a régua da ANA da cidade (cfg.reserva), convertida para a escala da principal
     via_ana = False
     r = cfg.get("reserva"); conv = (cfg.get("conversoes") or {}).get(r) if r else None
     if r and conv and r in EST and EST[r]["fonte"] == "ana":
         ult_p = s[P][-1][0] if s[P] else None
-        if ult_p is None or datetime.now(timezone.utc) - ult_p > timedelta(hours=EST[P].get("atraso_max_horas", 1) + 1):
+        if ult_p is None or datetime.now(timezone.utc) - ult_p > timedelta(hours=EST[P].get("atraso_max_horas", 1)):   # mesmo prazo do painel, do modo TV e do card
             res = [(t, (v - conv[0]) / conv[1]) for t, v in leituras_ana(r, horas=170 if ult_p is None else 14)]
             dif = ajuste_reserva(s[P][-1] if s[P] else None, res)
             novas = [(t, round(v + dif)) for t, v in res if ult_p is None or t > ult_p]
@@ -675,10 +689,11 @@ def verificar(bacia, mandar):
 
     # 5) em cheia: o rio passou do pico e começou a baixar (uma vez por pico)
     nv_cheia = (atual[0] if atual else None) or estado.get("cota")
-    janela = [(t, v) for t, v in cid if t >= cid[-1][0] - timedelta(hours=12)]
-    if nv_cheia and janela and d3 is not None:
-        t_max, v_max = max(janela, key=lambda x: x[1])
-        if v_max - nivel >= 10 and d3 <= -5 and estado.get("pico_baixando") != t_max.timestamp() and pode("baixando", 6):
+    if nv_cheia and d3 is not None:
+        (t_max, v_max), t_vale = pico_recente(cid)
+        avisado = estado.get("pico_baixando")   # instante do último pico avisado: desta subida se for depois do vale dela
+        novo = t_max > cid[0][0] and (avisado is None or avisado < t_vale.timestamp())
+        if v_max - nivel >= 10 and d3 <= -5 and novo and pode("baixando", 6):
             if avisar(f"📉 *{rio} começou a baixar*\nPico de *{br(v_max)} m* às {t_max.astimezone(BRT):%H:%M}; "
                       f"agora {br(nivel)} m às {hora} ({d3:+.0f} cm em 3 h).", "baixando"):
                 estado["pico_baixando"] = t_max.timestamp()

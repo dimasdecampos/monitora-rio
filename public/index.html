@@ -204,6 +204,20 @@ async function serie(e, aoChegar) {
   return out.sort((a, b) => a.t - b.t).filter(p => p.t >= Date.now() - DIAS_MAX * 864e5);
 }
 
+// régua principal parada: completa com a régua da ANA da cidade (cfg.reserva), convertida e acertada pela última
+// leitura dela, com o mesmo prazo e a mesma conta do painel, do modo TV e do card
+async function completar(pts, cfg, e) {
+  const r = cfg.rios.flatMap(x => x.estacoes).find(x => x.codigo === cfg.reserva), c = cfg.conversoes?.[cfg.reserva], u = pts.at(-1);
+  if (!c || r?.fonte !== "ana" || (u && Date.now() - u.t <= (e.atraso_max_horas || 1) * 36e5)) return pts;
+  const res = (await serie(r).catch(() => [])).map(p => ({ t: p.t, v: (p.v - c[0]) / c[1] }));
+  let dif = 0;
+  if (u && res.length) {
+    const l = res.reduce((m, x) => Math.abs(x.t - u.t) < Math.abs(m.t - u.t) ? x : m), d = u.v - l.v;
+    if (Math.abs(l.t - u.t) <= 30 * 6e4 && Math.abs(d) <= 50) dif = d;
+  }
+  return pts.concat(res.filter(p => !u || p.t > u.t).map(p => ({ t: p.t, v: Math.round(p.v + dif), est: true })));
+}
+
 function grafico(pts, e) {
   if (pts.length < 2) return "";
   const t0 = pts[0].t, t1 = pts.at(-1).t || t0 + 1, cota = e.cotas_cm?.atencao;
@@ -265,11 +279,12 @@ function mostrarGrafico(card) {
         const ha = min < 2 ? "agora" : min < 60 ? `há ${min} min` : min < 1440 ? `há ${Math.round(min / 60)} h` : `há ${Math.round(min / 1440)} d`;
         const ref = pts.findLast(q => q.t <= u.t - 3 * 36e5), tx = ref ? (u.v - ref.v) / ((u.t - ref.t) / 36e5) : null;   // cm/h nas últimas ~3 h
         const tend = tx == null || velho ? "" : Math.abs(tx) < 1 ? " · ▬ estável" : tx > 0 ? ` · ▲ subindo ${fmt(tx, 0)} cm/h` : ` · ▼ baixando ${fmt(-tx, 0)} cm/h`;
-        nv.innerHTML = `<b>${fmt(u.v / 100)} m</b><span class="pill"><i></i>${velho ? "leitura atrasada" : nome} · ${esc(e.curto || e.nome)}</span><span class="quando">${ha}${tend}</span>`;
+        nv.innerHTML = `<b>${fmt(u.v / 100)} m</b><span class="pill"><i></i>${velho ? "leitura atrasada" : nome} · ${esc(e.curto || e.nome)}${u.est ? " (estimado pela ANA)" : ""}</span><span class="quando">${ha}${tend}</span>`;
         card._pts = pts; card._e = e;
         mostrarGrafico(card);
       };
-      desenhar(await serie(e, pts => { if (pts.length) desenhar(pts); }));
+      const pts = await serie(e, p => { if (p.length) desenhar(p); }).catch(() => []);   // fonte fora do ar: a reserva ainda pode responder
+      desenhar(await completar(pts, cfg, e));
     } catch {
       if (card._pts) return;   // já mostrou uma leitura: fica com ela
       if (n < 3) { nv.innerHTML = `<b>…</b><span class="pill"><i></i>buscando de novo</span>`; setTimeout(() => tentar(n + 1), n === 1 ? 6000 : 15000); }

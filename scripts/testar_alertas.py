@@ -24,13 +24,13 @@ forma = {}           # {codigo: função(minutos atrás) -> cm}: régua com subi
 
 
 def serie(cod):
-    """14 h de leituras paradas no nível atual (sem subida: não dispara os avisos de rio acima),
+    """30 h de leituras paradas no nível atual (sem subida: não dispara os avisos de rio acima),
     ou com a forma dada em `forma`."""
     v = niveis.get(cod)
     if v is None: return []
     fim = datetime.fromtimestamp(relogio[0], timezone.utc)
     f = forma.get(cod, lambda m: v)
-    return [(fim - timedelta(minutes=10 * k), float(f(10 * k))) for k in range(84, -1, -1)]
+    return [(fim - timedelta(minutes=10 * k), float(f(10 * k))) for k in range(180, -1, -1)]
 
 
 alertas.time = types.SimpleNamespace(time=lambda: relogio[0], sleep=lambda s: None)
@@ -127,6 +127,25 @@ for bacia in comum.bacias():
             erros += 1; print(f"ERRO {bacia}: {oque}: esperava {esperado or 'nenhum 📉'}, saiu {saiu or 'nenhum aviso'}")
     else:
         print(f"{bacia}: pico e descida, aviso \"começou a baixar\" como esperado")
+    forma.clear()
+
+    # pico há 20 h: o aviso traz o pico de verdade (não o maior valor das últimas horas) e não se repete depois
+    alertas.PASTA_ESTADO = Path(tempfile.mkdtemp(prefix="alertas-teste-"))
+    niveis.clear(); niveis.update({c: 10 for c in EST}); passou = [0]
+    def descida(m):
+        d = m - (1200 + passou[0])   # minutos antes do pico
+        return pico_cm - d * 0.1 if d >= 0 else pico_cm + d * 0.03
+    forma[P] = descida
+    rodada(bacia, P, pico_cm, 10)
+    textos = " ".join(t for t, _ in enviados)
+    if f"Pico de *{alertas.br(pico_cm)} m*" not in textos:
+        erros += 1; print(f"ERRO {bacia}: pico há 20 h: esperava o pico de {alertas.br(pico_cm)} m, saiu {textos or 'nenhum aviso'}")
+    passou[0] = 420
+    saiu, _ = rodada(bacia, P, pico_cm, 420)
+    if any("📉" in s for s in saiu):
+        erros += 1; print(f"ERRO {bacia}: mesmo pico 7 h depois: não devia repetir, saiu {saiu}")
+    else:
+        print(f"{bacia}: pico antigo, aviso com o valor certo e sem repetir")
     forma.clear()
 
     # régua rio acima parada: um aviso depois de 3 rodadas, sem repetir; "voltou" quando transmite de novo

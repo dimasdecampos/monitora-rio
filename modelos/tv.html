@@ -299,7 +299,7 @@ async function buscarTudo() {
 }
 function variacao(ls, horas) {
   const u = ls.at(-1); if (!u) return null;
-  for (let i = ls.length - 2; i >= 0; i--) { const h = (u.t - ls[i].t) / 36e5; if (h >= horas * .92) return h <= horas * 1.5 ? (u.v - ls[i].v) / h : null; }
+  for (let i = ls.length - 2; i >= 0; i--) { const h = (u.t - ls[i].t) / 36e5; if (h >= horas * .99) return h <= horas * 1.5 ? (u.v - ls[i].v) / h : null; }
   return null;
 }
 const cotasDe = e => COTAS.filter(n => e.cotas_cm?.[n.chave] != null).map(n => ({ ...n, cm: e.cotas_cm[n.chave] }));
@@ -492,9 +492,10 @@ function desenharAcima(dados) {
     const cls = d3 == null ? "" : d3 >= 5 ? "sobe" : d3 <= -5 ? "desce" : "";
     const dtxt = atras ? `sem leitura ${ha((Date.now() - u.t) / 36e5)}` : d3 == null ? "" : `${d3 >= 5 ? "▲" : d3 <= -5 ? "▼" : "▬"} ${d3 > 0 ? "+" : ""}${fmt(d3, 0)} cm em 3 h`;
     const sit = st.chave === "sem" ? "sem cotas" : st.chave === "normal" ? "normal" : st.nome.toLowerCase();
-    return `<div class="est" style="--cor:${st.chave === "normal" ? tok("--bom") : tok(st.cor)}">
-      <div class="n">${curto(c)}</div><b>${fmt(u.v / 100, 2)} m</b>
-      <div class="d ${atras ? "" : cls}">${dtxt}</div><div class="t">${sit}${h ? ` · ~${h} h até a cidade` : ""}</div></div>`;
+    // régua parada: não mostra o valor antigo (igual ao painel e ao card)
+    return `<div class="est" style="--cor:${atras ? tok("--tinta-3") : st.chave === "normal" ? tok("--bom") : tok(st.cor)}">
+      <div class="n">${curto(c)}</div><b>${atras ? "—" : fmt(u.v / 100, 2) + " m"}</b>
+      <div class="d ${atras ? "" : cls}">${dtxt}</div><div class="t">${atras ? "" : sit}${h ? `${atras ? "" : " · "}~${h} h até a cidade` : ""}</div></div>`;
   }).join("");
 }
 

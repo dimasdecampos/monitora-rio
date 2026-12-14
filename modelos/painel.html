@@ -1029,7 +1029,7 @@ function classificar(cm) {
 function variacao(ls, horas) {
   const n = comNivel(ls); if (n.length < 2) return null;
   const u = n.at(-1);
-  for (let i = n.length - 2; i >= 0; i--) { const h = (ms(u) - ms(n[i])) / 36e5; if (h >= horas * .92) return { delta: u.nivel - n[i].nivel, horas: h }; }
+  for (let i = n.length - 2; i >= 0; i--) { const h = (ms(u) - ms(n[i])) / 36e5; if (h >= horas * .99) return { delta: u.nivel - n[i].nivel, horas: h }; }
   return null;
 }
 function marcarVivo(tipo, texto) {
@@ -1583,10 +1583,10 @@ function linhaPrevista(ultimo, cod = estado.estacao) {
   if (!m?.passarela?.trajetoria || !ref || !d || !REGUAS_CIDADE.includes(cod)) return null;
   // o modelo trabalha na régua principal: converte a variação para a régua mostrada
   const k = cod === P ? 1 : config.conversoes[cod][1];
-  // não deixa a previsão abaixo do mínimo dos últimos 7 dias (o robô de avisos usa a mesma janela). Com 72 h,
-  // depois de duas cheias seguidas o mínimo era o vale entre elas: a descida batia nele e virava um degrau reto
+  // não deixa a previsão abaixo do mínimo dos últimos 30 dias (o robô de avisos usa a mesma janela). Com 72 h ou
+  // 7 dias, numa semana de cheias seguidas o mínimo era um vale entre elas: a descida batia nele e virava um degrau reto
   const leituras = cache[cod]?.leituras || (cod === P ? rioAcima.dados[P] : null) || [];
-  const minimo = Math.min(...comNivel(leituras).filter(l => ms(l) >= ultimo.x - 168 * 36e5).map(l => l.nivel / 100), ultimo.y);
+  const minimo = Math.min(...comNivel(leituras).filter(l => ms(l) >= ultimo.x - 720 * 36e5).map(l => l.nivel / 100), ultimo.y);
   const i = d.tempo.indexOf(horaLocal(new Date(ref.t)));
   if (i < 720) return null;
   const f = m.fator_previsao, soma = (a, b) => d.media.slice(Math.max(0, a), Math.max(0, b)).reduce((s, v) => s + v, 0);
@@ -2507,7 +2507,7 @@ function renderizarPrevisao(ref) {
     <div class="prev-info">
       <span>Últimas 24 h: <b>${fmt(x.p24, 0)} mm</b> · 72 h: <b>${fmt(x.p72, 0)} mm</b></span>
       ${x.pluv ? `<span>Medida em ${apelido(prev.modelo.passarela.pluviometro)}: <b>${fmt(x.pluv.l24, 0)} mm</b> em 24 h · <b>${fmt(x.pluv.l72, 0)} mm</b> em 72 h</span>` : ""}
-      <span>Prevista 48 h: <b>${fmt(fDet, 0)} mm</b>${cenarios.length >= 5 ? ` (cenários ${fmt(f10, 0)}–${fmt(f90, 0)})` : ""}</span>
+      <span>Prevista 48 h: <b>${fmt(fDet, 0)} mm</b>${cenarios.length >= 5 ? ` · em outro modelo (cenários GFS): ${fmt(f10, 0)}–${fmt(f90, 0)} mm` : ""}</span>
       <span>Solo: <b>${estadoSolo}</b> (${fmt(solo, 0)} mm em 30 dias)</span>
       ${anosMes.length ? `<span>Em ${MESES[mes - 1]}, passou da atenção em <b>${comCheia} de ${anosMes.length} anos</b></span>` : ""}
     </div>
@@ -2586,12 +2586,13 @@ async function desenharRioAcima() {
     const seta = cls === "sobe" ? "▲" : cls === "desce" ? "▼" : "▬";
     const onde = r.cidade ? "cidade" : e.rio_acima?.horas_ate_cidade ? `~${e.rio_acima.horas_ate_cidade} h até a cidade` : "afluente";
     const velho = u && Date.now() - ms(u) > 2 * 36e5;
+    const some = velho && !r.cidade;   // régua rio acima parada: não mostra o valor antigo (igual ao modo TV e ao card)
     return `<li class="no${r.cidade ? " cidade" : ""}${e.codigo === estado.estacao ? " sel" : ""}" data-cod="${e.codigo}">
-      <span class="bolinha" style="background:${tok(st ? st.cor : "--neutro")}"></span>
-      <div><strong>${e.nome}${st ? `<span class="mini-pill" style="background:${tok(st.cor)};${st.cor === "--atencao" ? "color:#0b0b0b" : ""}">${st.nome}</span>` : ""}</strong>
-        <small>${onde}${u ? ` · ${velho ? "⚠ " : ""}${new Date(ms(u)).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : " · sem leitura"}</small></div>
+      <span class="bolinha" style="background:${tok(st && !some ? st.cor : "--neutro")}"></span>
+      <div><strong>${e.nome}${st && !some ? `<span class="mini-pill" style="background:${tok(st.cor)};${st.cor === "--atencao" ? "color:#0b0b0b" : ""}">${st.nome}</span>` : ""}</strong>
+        <small>${onde}${some ? ` · ⚠ sem leitura ${ha((Date.now() - ms(u)) / 36e5)}` : u ? ` · ${velho ? "⚠ " : ""}${new Date(ms(u)).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${u.via ? " · estimado pela ANA" : ""}` : " · sem leitura"}</small></div>
       ${miniGrafico(r.ls)}
-      <div class="num"><b>${u ? fmt(u.nivel / 100, 2) + " m" : "—"}</b><span class="${cls}">${dif == null ? "" : `${seta} ${Math.round(dif) > 0 ? "+" : ""}${fmt(Math.round(dif) || 0, 0)} cm/3h`}</span></div>
+      <div class="num"><b>${u && !some ? fmt(u.nivel / 100, 2) + " m" : "—"}</b><span class="${cls}">${dif == null ? "" : `${seta} ${Math.round(dif) > 0 ? "+" : ""}${fmt(Math.round(dif) || 0, 0)} cm/3h`}</span></div>
     </li>`;
   };
   $("#rTrecho").innerHTML = trecho.map(li).join("");
@@ -2852,11 +2853,12 @@ async function desenharFontes() {
   if (refSp && !rioAcima.dados[refSp.codigo] && !cache[refSp.codigo] && !fontes.spTentou) {
     fontes.spTentou = true; rioAcima.dados[refSp.codigo] = (await buscarSibh([refSp], 1).catch(() => ({})))[refSp.codigo];
   }
-  const sp = refSp && comNivel(rioAcima.dados[refSp.codigo] || cache[refSp.codigo]?.leituras || []).at(-1);
+  // sem os pontos estimados pela reserva (`via`): aqui é a última leitura que a própria rede mandou
+  const sp = refSp && comNivel(rioAcima.dados[refSp.codigo] || cache[refSp.codigo]?.leituras || []).filter(l => !l.via).at(-1);
   const idade = l => l ? (Date.now() - ms(l)) / 36e5 : Infinity;
   const linha = (nome, ok, txt) => `<li><i style="background:${tok(ok === true ? "--bom" : ok === false ? "--inundacao" : "--atencao")}"></i><div><strong>${nome}</strong>${txt}</div></li>`;
   $("#fontes").innerHTML = [
-    refSp ? linha("SP Águas (SIBH)", idade(sp) < 1 ? true : idade(sp) < 3 ? null : false, sp ? `${apelido(refSp.codigo)}: última leitura ${ha(idade(sp))}` : "sem resposta") : "",
+    refSp ? linha("SP Águas (SIBH)", idade(sp) < 1 ? true : idade(sp) < 3 ? null : false, sp ? `${apelido(refSp.codigo)}: última leitura ${ha(idade(sp))}` : "sem leitura recente") : "",
     refAna ? linha("ANA (telemetria)", idade(fontes.ana) < 2 ? true : idade(fontes.ana) < 4 ? null : false, fontes.ana ? `${apelido(refAna.codigo)}: última leitura ${ha(idade(fontes.ana))}` : "sem resposta") : "",
     !config.previsao ? "" : linha("Open-Meteo (chuva prevista)", prev.quando ? (Date.now() - prev.quando < 90 * 60e3) : null, prev.quando ? `Previsão atualizada às ${new Date(prev.quando).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}` : "carregando"),
     linha("Histórico (GitHub)", fontes.hist ? (Date.now() - Date.parse(fontes.hist.atualizado_em + "T12:00") < 3 * 864e5) : null, fontes.hist ? `Atualizado em ${new Date(fontes.hist.atualizado_em + "T12:00").toLocaleDateString("pt-BR")}` : "carregando"),
