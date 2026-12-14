@@ -163,6 +163,13 @@ def tendencia_atual(serie, agora=None):
     return max(-.3, min(.3, r))
 
 
+def ajuste_reserva(ult, res):
+    """Diferença (cm) entre a principal e a reserva convertida na última leitura da principal — igual a ajusteReserva no painel."""
+    if not ult or not res: return 0
+    t, v = min(res, key=lambda x: abs(x[0] - ult[0]))
+    return ult[1] - v if abs(t - ult[0]) <= timedelta(minutes=30) and abs(ult[1] - v) <= 50 else 0
+
+
 def sem_subir_sem_chuva(vals, pode_subir):
     """Junta prazos vizinhos (média) quando a curva sobe sem chuva entre eles — igual a semSubirSemChuva no painel."""
     blocos = []
@@ -501,7 +508,9 @@ def verificar(bacia, mandar):
     if r and conv and r in EST and EST[r]["fonte"] == "ana":
         ult_p = s[P][-1][0] if s[P] else None
         if ult_p is None or datetime.now(timezone.utc) - ult_p > timedelta(hours=EST[P].get("atraso_max_horas", 1) + 1):
-            novas = [(t, (v - conv[0]) / conv[1]) for t, v in leituras_ana(r, horas=170 if ult_p is None else 14) if ult_p is None or t > ult_p]
+            res = [(t, (v - conv[0]) / conv[1]) for t, v in leituras_ana(r, horas=170 if ult_p is None else 14)]
+            dif = ajuste_reserva(s[P][-1] if s[P] else None, res)
+            novas = [(t, round(v + dif)) for t, v in res if ult_p is None or t > ult_p]
             if novas:
                 s[P] = s[P] + novas; via_ana = True
                 print(f"{bacia}: {nome(P)} parada; usando a régua da ANA ({r}) convertida até ela voltar.")

@@ -964,6 +964,14 @@ function aoChegarVivo(cod) {
   redesenharRegua(cod);
   if (cod === P) completarPelaReserva();
 }
+// diferença (cm) entre a principal e a reserva convertida no momento da última leitura da principal. Somada à estimativa,
+// evita o degrau na troca de régua (que parecia o rio voltando a subir). Sem leitura pareada ou diferença absurda: 0
+function ajusteReserva(u, reserva, r) {
+  if (!u || !reserva.length) return 0;
+  const l = reserva.reduce((m, x) => Math.abs(ms(x) - ms(u)) < Math.abs(ms(m) - ms(u)) ? x : m);
+  const d = u.nivel - desconv(r, l.nivel);
+  return Math.abs(ms(l) - ms(u)) <= 30 * 6e4 && Math.abs(d) <= 50 ? d : 0;
+}
 // régua principal parada: completa com a régua da ANA da cidade (config.reserva) convertida para a escala da principal,
 // até a principal voltar. Os pontos estimados levam `via` (código da régua usada) e saem assim que a principal transmite de novo.
 async function completarPelaReserva() {
@@ -974,8 +982,9 @@ async function completarPelaReserva() {
   if (!parada && !tinha.length) return;
   c.reservando = true;
   try {
-    const nova = !parada ? [] : comNivel(await buscarLeituras(estacoes[r], 2)).filter(l => !u || l.t > u.t)
-      .map(l => ({ t: l.t, nivel: Math.round(desconv(r, l.nivel)), vazao: null, chuva: null, via: r }));
+    const res = !parada ? [] : comNivel(await buscarLeituras(estacoes[r], 2)), dif = ajusteReserva(u, res, r);
+    const nova = res.filter(l => !u || l.t > u.t)
+      .map(l => ({ t: l.t, nivel: Math.round(desconv(r, l.nivel) + dif), vazao: null, chuva: null, via: r }));
     if (nova.length === tinha.length && nova.at(-1)?.t === tinha.at(-1)?.t) return;
     c.leituras = [...c.leituras.filter(l => !l.via), ...nova];
     c.dias = diarioCompleto(c);
@@ -2332,8 +2341,8 @@ async function calcularReferencia(ler, noPrazo) {
     ...(pm.rio_acima ? [ler(pm.rio_acima.estacao), ler(pm.rio_acima.cunha)] : [])]);
   const u = pas.at(-1);
   if ((!u || Date.now() - ms(u) > 3 * 36e5) && config.reserva) {   // reserva: outra régua da cidade, convertida
-    const ana = (await ler(config.reserva)).at(-1);
-    if (ana && (!u || ms(ana) > ms(u))) return { H0: desconv(config.reserva, ana.nivel), t: ms(ana), fonte: `${apelido(config.reserva)} convertida`, versao: "A" };
+    const res = comNivel(await ler(config.reserva)), ana = res.at(-1);
+    if (ana && (!u || ms(ana) > ms(u))) return { H0: desconv(config.reserva, ana.nivel) + ajusteReserva(u, res, config.reserva), t: ms(ana), fonte: `${apelido(config.reserva)} convertida`, versao: "A" };
     if (!u) return null;
   }
   if (!u) return null;

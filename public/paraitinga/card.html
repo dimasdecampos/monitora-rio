@@ -265,7 +265,14 @@ async function montar() {
   let serie = limpar(niveis[P.id_nivel] || []), estimado = false;
   if (!serie.length || Date.now() - serie.at(-1).t > H) {   // Passarela parada: completa com a régua da ANA convertida
     const [a, b] = cfg.conversoes[cfg.reserva], ult = serie.at(-1)?.t ?? 0;
-    const novas = (await ana(cfg.reserva).catch(() => [])).filter(l => l.t > ult).map(l => ({ t: l.t, v: (l.v - a) / b }));
+    const res = (await ana(cfg.reserva).catch(() => [])).map(l => ({ t: l.t, v: (l.v - a) / b }));
+    // acerta a ANA pela última leitura da Passarela (igual a ajusteReserva no painel), para a troca não criar degrau
+    let dif = 0;
+    if (serie.length && res.length) {
+      const l = res.reduce((m, x) => Math.abs(x.t - ult) < Math.abs(m.t - ult) ? x : m), d = serie.at(-1).v - l.v;
+      if (Math.abs(l.t - ult) <= H / 2 && Math.abs(d) <= 50) dif = d;
+    }
+    const novas = res.filter(l => l.t > ult).map(l => ({ t: l.t, v: Math.round(l.v + dif) }));
     if (novas.length) { serie = serie.concat(novas); estimado = true; }
   }
   if (!serie.length) throw new Error("sem leitura do nível");
