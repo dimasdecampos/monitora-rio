@@ -34,16 +34,42 @@
 <output></output>
 <script>
 const b = document.querySelector("button"), aviso = document.querySelector("output");
+const f = document.querySelector("iframe");
+const avisar = t => { aviso.textContent = t; setTimeout(() => aviso.textContent = "", 2500); };
+// a imagem do card (1080×1350) fica pronta antes do toque: no iPhone o compartilhar só abre se vier logo depois do toque
+let imagem = null;
+async function prepararImagem() {
+  imagem = null;
+  const w = f.contentWindow, d = f.contentDocument;
+  for (let i = 0; i < 60 && d.body?.dataset.pronto !== "1"; i++) await new Promise(r => setTimeout(r, 500));
+  if (d.body?.dataset.pronto !== "1") return;
+  if (!w.htmlToImage) await new Promise((ok, erro) => {
+    const s = d.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/html-to-image@1.11.13/dist/html-to-image.js";
+    s.onload = ok; s.onerror = erro; d.head.append(s);
+  });
+  const op = { width: 1080, height: 1350, pixelRatio: 1, backgroundColor: getComputedStyle(d.body).backgroundColor };
+  await w.htmlToImage.toBlob(d.documentElement, op);   // a 1ª passada carrega o que falta (o Safari sai em branco sem ela)
+  const blob = await w.htmlToImage.toBlob(d.documentElement, op);
+  const t = new Date(), p = n => String(n).padStart(2, "0");
+  imagem = new File([blob], `rio-paraitinga-${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}-${p(t.getHours())}${p(t.getMinutes())}.png`, { type: "image/png" });
+}
+if (!navigator.webdriver) f.addEventListener("load", () => prepararImagem().catch(() => imagem = null));   // o card se recarrega a cada 10 min
 b.onclick = async () => {
   const url = location.origin + location.pathname;
   try {
+    if (imagem && navigator.canShare?.({ files: [imagem] })) return await navigator.share({ files: [imagem] });
+    if (imagem) {   // computador: baixa a imagem
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(imagem); a.download = imagem.name; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1e4);
+      return avisar("Imagem baixada");
+    }
     if (navigator.share) return await navigator.share({ title: "Rio Paraitinga agora", url });
     await navigator.clipboard.writeText(url);
-    aviso.textContent = "Link copiado";
-    setTimeout(() => aviso.textContent = "", 2500);
+    avisar("Link copiado");
   } catch {}   // a pessoa fechou a janela de compartilhar
 };
-const f = document.querySelector("iframe");
 function ajustar() {
   const s = Math.min(innerWidth / 1080, innerHeight / 1350);
   f.style.transform = `scale(${s})`;
