@@ -9,23 +9,47 @@
   /* o card sempre no formato do post (1080×1350), encolhido para caber em qualquer janela ou folha.
      Feito para quem tira a foto do card (robô de postagens): a proporção e o desenho não mudam */
   html, body { margin: 0; height: 100%; overflow: hidden; background: #f3f3ef; }
-  iframe { position: absolute; left: 0; top: 0; width: 1080px; height: 1350px; border: 0; transform-origin: 0 0; }
+  iframe { position: fixed; left: 0; top: 0; width: 1080px; height: 1350px; border: 0; transform-origin: 0 0; }
+  /* compartilhar: só o ícone, no canto de cima, e só quando sobra espaço fora do card, para não sair na foto */
+  button { position: fixed; top: 8px; right: 8px; width: 44px; height: 44px; padding: 10px; border: 0;
+    border-radius: 50%; background: #fff; color: #1c5fc4; box-shadow: 0 1px 6px #0003; cursor: pointer; }
+  button[hidden], output:empty { display: none; }
+  output { position: fixed; top: 16px; right: 60px; padding: 4px 10px; border-radius: 99px; background: #222;
+    color: #fff; font: 14px system-ui, sans-serif; }
   @page { size: 1080px 1350px; margin: 0; }
   @media print {
     html, body { width: 1080px; height: 1350px; }
-    iframe { transform: none !important; left: 0 !important; top: 0 !important; }
+    button, output { display: none; }
+    iframe { position: absolute; transform: none !important; left: 0 !important; top: 0 !important; }
   }
 </style>
 </head>
 <body>
 <iframe src="card.html" title="Card do Rio Paraitinga"></iframe>
+<button type="button" title="Compartilhar" aria-label="Compartilhar" hidden>
+  <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
+    <path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg>
+</button>
+<output></output>
 <script>
+const b = document.querySelector("button"), aviso = document.querySelector("output");
+b.onclick = async () => {
+  const url = location.origin + location.pathname;
+  try {
+    if (navigator.share) return await navigator.share({ title: "Rio Paraitinga agora", url });
+    await navigator.clipboard.writeText(url);
+    aviso.textContent = "Link copiado";
+    setTimeout(() => aviso.textContent = "", 2500);
+  } catch {}   // a pessoa fechou a janela de compartilhar
+};
 const f = document.querySelector("iframe");
 function ajustar() {
   const s = Math.min(innerWidth / 1080, innerHeight / 1350);
   f.style.transform = `scale(${s})`;
   f.style.left = (innerWidth - 1080 * s) / 2 + "px";
   f.style.top = (innerHeight - 1350 * s) / 2 + "px";
+  b.hidden = Math.max(innerWidth - 1080 * s, innerHeight - 1350 * s) / 2 < 56;
 }
 addEventListener("resize", ajustar);
 ajustar();
