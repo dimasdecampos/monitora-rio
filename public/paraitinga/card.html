@@ -125,6 +125,7 @@
 </head>
 <body>
 <main id="card"><p class="nota">Carregando…</p></main>
+<script src="imagem-card.js"></script>
 <script>
 const botaoPartilhar = window !== top || navigator.webdriver ? "" :
   '<button type="button" class="partilhar" title="Compartilhar" aria-label="Compartilhar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button>';
@@ -312,10 +313,20 @@ async function montar() {
     <footer><a href="./">rio.slparaitinga.com</a><span>Em caso de risco, Defesa Civil: 199</span></footer>`;
   document.body.dataset.pronto = "1";
 }
+// a imagem sai de uma cópia escondida do card no tamanho do post (1080×1350), não da tela estreita do celular
+let prontoImagem = {};
+if (botaoPartilhar) {
+  const copia = document.createElement("iframe");
+  copia.src = location.pathname; copia.tabIndex = -1; copia.setAttribute("aria-hidden", "true");
+  copia.style.cssText = "position:fixed;left:-20000px;top:0;width:1080px;height:1350px;border:0;pointer-events:none";
+  prontoImagem = prepararImagemDoCard(copia);
+  document.body.append(copia);
+}
 document.addEventListener("click", async e => {
   const b = e.target.closest(".partilhar"); if (!b) return;
   const url = location.origin + location.pathname;
   try {
+    if (prontoImagem.imagem) { const t = await mandarImagem(prontoImagem.imagem); if (t) { b.title = t; alert(t); } return; }
     if (navigator.share) return await navigator.share({ title: "Rio Paraitinga agora", url });
     await navigator.clipboard.writeText(url);
     b.title = "Link copiado"; alert("Link copiado");
