@@ -812,7 +812,19 @@ def enviar(cfg, m, nivel="atencao"):
     if not prefixo and not (token and chat) and not (fone and chave) and push is None:
         print("--- (teste, sem canal configurado) ---\n" + m)
         return True
+    if ok: registrar_aviso(cfg, m, nivel)
     return ok
+
+
+def registrar_aviso(cfg, m, nivel):
+    """Guarda o aviso de cheia enviado, para a página /<bacia>/avisos.html (quem posta no Instagram segue essa página).
+    Ficam de fora os avisos técnicos, os de previsão e a mensagem de teste. Uma falha aqui não derruba a rodada."""
+    token = os.environ.get("MONITORA_PUSH_TOKEN")
+    if not token or nivel == "tecnico" or nivel.startswith("previsao-") or m.startswith("🧪"): return
+    try:
+        supabase_rpc("monitora_registrar_aviso", {"p_token": token, "p_bacia": cfg["id"], "p_nivel": nivel, "p_texto": m})
+    except Exception as e:
+        print(f"::warning::{cfg['id']}: aviso não registrado para a página de avisos:", e)
 
 
 def main():

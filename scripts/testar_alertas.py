@@ -153,6 +153,17 @@ if alertas.enviar_push({"id": "teste"}, "📡 *x*\ny", "https://x/", "tecnico") 
     erros += 1; print("ERRO: aviso técnico foi para o Web Push")
 for k in ("MONITORA_PUSH_TOKEN", "VAPID_PRIVATE_KEY"): os.environ.pop(k)
 
+# a página de avisos só recebe aviso de cheia: nem técnico, nem previsão, nem teste
+registrados = []
+rpc = alertas.supabase_rpc
+alertas.supabase_rpc = lambda funcao, dados: registrados.append(dados["p_texto"])
+os.environ["MONITORA_PUSH_TOKEN"] = "x"
+for texto, nivel in [("🔴 cheia", "alerta"), ("🟢 baixou", "atencao"), ("📡 técnico", "tecnico"), ("🔮 previsão", "previsao-alerta"), ("🧪 teste", "atencao")]:
+    alertas.registrar_aviso({"id": "teste"}, texto, nivel)
+os.environ.pop("MONITORA_PUSH_TOKEN"); alertas.supabase_rpc = rpc
+if registrados != ["🔴 cheia", "🟢 baixou"]:
+    erros += 1; print(f"ERRO: página de avisos recebeu {registrados}")
+
 if erros:
     sys.exit(f"{erros} diferença(s) no robô de avisos")
 print("robô de avisos: ok")
