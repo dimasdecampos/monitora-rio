@@ -191,10 +191,16 @@ def variaveis_rio_acima(e, r24, rfut):
 
 
 def valor_antes(serie, h):
-    """Nível h horas antes da última leitura (a leitura mais perto, até 30 min de diferença) — igual a valorAntes no painel."""
+    """Nível h horas antes da última leitura (a leitura mais perto, até 30 min de diferença) — igual a valorAntes no painel.
+    Num buraco de transmissão de até 3 h (leituras com até 4 h entre elas), estima pela reta entre a de antes e a de
+    depois: o erro fica em poucos cm, e sem isso a previsão pelas réguas rio acima caía para a só de chuva."""
     alvo = serie[-1][0] - timedelta(hours=h)
     t, v = min(serie, key=lambda x: abs((x[0] - alvo).total_seconds()))
-    return v if abs((t - alvo).total_seconds()) <= 1800 else None
+    if abs((t - alvo).total_seconds()) <= 1800: return v
+    a = max((x for x in serie if x[0] < alvo), key=lambda x: x[0], default=None)
+    b = min((x for x in serie if x[0] > alvo), key=lambda x: x[0], default=None)
+    if a is None or b is None or b[0] - a[0] > timedelta(hours=4): return None
+    return a[1] + (b[1] - a[1]) * ((alvo - a[0]) / (b[0] - a[0]))
 
 
 def entradas_rio_acima(pas, barro, cunha, agora=None):

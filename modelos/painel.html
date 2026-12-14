@@ -1520,7 +1520,15 @@ function valorAntes(ls, h) {
   const alvo = ms(ls.at(-1)) - h * 36e5;
   let m = ls[0];
   for (const l of ls) if (Math.abs(ms(l) - alvo) < Math.abs(ms(m) - alvo)) m = l;
-  return Math.abs(ms(m) - alvo) <= 30 * 6e4 ? m.nivel : null;
+  if (Math.abs(ms(m) - alvo) <= 30 * 6e4) return m.nivel;
+  // buraco de transmissão de até 3 h (leituras com até 4 h entre elas): reta entre a de antes e a de depois
+  let a = null, b = null;
+  for (const l of ls) {
+    if (ms(l) < alvo) { if (!a || ms(l) > ms(a)) a = l; }
+    else if (ms(l) > alvo) { if (!b || ms(l) < ms(b)) b = l; }
+  }
+  if (!a || !b || ms(b) - ms(a) > 4 * 36e5) return null;
+  return a.nivel + (b.nivel - a.nivel) * ((alvo - ms(a)) / (ms(b) - ms(a)));
 }
 // entradas da linha rio acima, ou null se alguma régua estiver sem leitura recente
 function entradasRioAcima(pas, barro, cunha) {
