@@ -186,7 +186,7 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
         <span class="sw" style="background:#3d7fb5;border-radius:50%"></span><span>Régua com o rio estável</span>
         <span class="sw" style="background:#2e9e5b;border-radius:50%"></span><span>Régua com o rio baixando</span>
       </div>
-      <p class="nota">Níveis e chuva medidos pelas réguas da SP Águas (dados provisórios, podem ter falhas). A chuva também vem dos pluviômetros de Campos de Cunha e do Bairro do Pinga, e só aparece quando choveu ou está chovendo. A cor de cada régua mostra a tendência da última hora (vermelho subindo, azul estável, verde baixando). O mapa é uma ilustração fora de escala: a água desenhada fora do leito é uma aproximação feita a partir do nível das réguas, não um mapa de inundação. Traçado dos rios: OpenStreetMap (© colaboradores, ODbL), simplificado; o trecho entre a régua de Catuçaba e o início do Chapéu mapeado, e o caminho dentro da represa, são aproximados. Em emergência ligue para a Defesa Civil (199).</p>
+      <p class="nota">Níveis e chuva medidos pelas réguas da SP Águas (dados provisórios, podem ter falhas). A chuva também vem dos pluviômetros de Campos de Cunha e do Bairro do Pinga, e só aparece quando choveu ou está chovendo. A cor de cada régua mostra a tendência das últimas 2 horas (vermelho subindo, azul estável, verde baixando). O mapa é uma ilustração fora de escala: a água desenhada fora do leito é uma aproximação feita a partir do nível das réguas, não um mapa de inundação. Traçado dos rios: OpenStreetMap (© colaboradores, ODbL), simplificado; o trecho entre a régua de Catuçaba e o início do Chapéu mapeado, e o caminho dentro da represa, são aproximados. Em emergência ligue para a Defesa Civil (199).</p>
     </div>
   </aside>
 </main>
@@ -953,8 +953,8 @@ function desenharRotulos(ocupados){
   const pinos = lista.map(e => ({e, p: proj(...pontoNoRio(e.R, e.s))}));
   for (const {p} of pinos) ocupados.push([p[0] - 6, p[1] - 6, 12, 12]);
   for (const {e, p} of pinos){
-    const n = leituraM(e, t), st = n == null ? -1 : statusDe(n, e.cotas), n1 = leituraM(e, Math.max(0, t - 1)), d = n != null && n1 != null ? n - n1 : 0;
-    const seta = d > .03 ? ' ↑' : d < -.03 ? ' ↓' : '', cor = n == null ? '#7a8a93' : d > .03 ? '#d8402b' : d < -.03 ? '#2e9e5b' : '#3d7fb5';   // subindo vermelho, baixando verde, estável azul
+    const n = leituraM(e, t), st = n == null ? -1 : statusDe(n, e.cotas), n1 = leituraM(e, Math.max(0, t - 2)), d = n != null && n1 != null ? n - n1 : 0;   // tendência pelas últimas 2 h (subida lenta também conta)
+    const seta = d > .02 ? ' ↑' : d < -.02 ? ' ↓' : '', cor = n == null ? '#7a8a93' : d > .02 ? '#d8402b' : d < -.02 ? '#2e9e5b' : '#3d7fb5';   // subindo vermelho, baixando verde, estável azul
     const op = e.cod === 'sp489' ? [[105, -28], [105, -70], [0, -56], [100, 60]] : e.cod === 'sp35413' ? [[0, -40], [-60, -60], [60, -60], [0, -90]] : e.cod === 'sp35388' ? [[-150, 104], [-190, 90], [-60, 150], [0, 150]] : e.cidade ? [[120, 58], [120, 100], [150, -30], [-120, 60], [0, 120], [0, -60]] : opcoesEtiqueta;
     const valor = n == null ? (carregando ? '…' : 'sem leitura') : `${fmt(n)} m${seta}`, compacto = !horizontal || W < 640;
     if (compacto) colocar(ocupados, p[0], p[1], [`Régua ${e.curto} · ${valor}`], cor, '#fff', e.cidade ? 13.5 : 12.5, 'lados', true);
