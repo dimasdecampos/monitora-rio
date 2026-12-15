@@ -877,8 +877,13 @@ function medir(linhas, fonte){
 }
 const cruza = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
 function colocar(ocupados, x, y, linhas, fundo, texto, fonte, opcoes, pino){
-  fonte *= FS; opcoes = FS < 1 ? opcoes.map(([a, b]) => [Math.round(a * FS), Math.round(b * FS)]) : opcoes;
+  fonte *= FS;
   const [w, h] = medir(linhas, fonte);
+  if (opcoes === 'lados'){ // celular em pé: plaquinha ao lado do pino (direita/esquerda), subindo ou descendo aos poucos
+    opcoes = [];
+    for (const dy of [0, -16, 16, -32, 32, -50, 50, -70, 70, -92, 92]) for (const lado of [1, -1]) opcoes.push([lado * (w / 2 + 16), h / 2 + dy]);
+    for (const dy of [0, -24, 24, -48, 48]) for (const lado of [1, -1]) opcoes.push([lado * (w / 2 + 60), h / 2 + dy]);
+  } else if (FS < 1) opcoes = opcoes.map(([a, b]) => [Math.round(a * FS), Math.round(b * FS)]);
   let esc = null;
   for (const [dx, dy] of opcoes){
     const r = [x + dx - w / 2, y + dy - h, w, h];
@@ -889,7 +894,9 @@ function colocar(ocupados, x, y, linhas, fundo, texto, fonte, opcoes, pino){
   ocupados.push([esc[0] - 3, esc[1] - 3, w + 6, h + 6]);
   if (pino){
     ctx.save(); ctx.strokeStyle = '#1d2b33'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y);
-    ctx.lineTo(clamp(x, esc[0] + 6, esc[0] + w - 6), esc[1] + (esc[1] + h / 2 < y ? h : 0)); ctx.stroke(); ctx.restore();
+    if (esc[0] > x || esc[0] + w < x) ctx.lineTo(esc[0] > x ? esc[0] : esc[0] + w, clamp(y, esc[1] + 5, esc[1] + h - 5));
+    else ctx.lineTo(clamp(x, esc[0] + 6, esc[0] + w - 6), esc[1] + (esc[1] + h / 2 < y ? h : 0));
+    ctx.stroke(); ctx.restore();
   }
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
@@ -952,7 +959,10 @@ function desenharRotulos(ocupados){
     const n = leituraM(e, t), st = n == null ? -1 : statusDe(n, e.cotas), n1 = leituraM(e, Math.max(0, t - 1)), d = n != null && n1 != null ? n - n1 : 0;
     const seta = d > .03 ? ' ↑' : d < -.03 ? ' ↓' : '', cor = n == null ? '#7a8a93' : d > .03 ? '#d8402b' : d < -.03 ? '#2e9e5b' : '#3d7fb5';   // subindo vermelho, baixando verde, estável azul
     const op = e.cod === 'sp489' ? [[105, -28], [105, -70], [0, -56], [100, 60]] : e.cod === 'sp35413' ? [[0, -40], [-60, -60], [60, -60], [0, -90]] : e.cod === 'sp35388' ? [[-150, 104], [-190, 90], [-60, 150], [0, 150]] : e.cidade ? [[120, 58], [120, 100], [150, -30], [-120, 60], [0, 120], [0, -60]] : opcoesEtiqueta;
-    colocar(ocupados, p[0], p[1], ['Régua ' + e.curto, n == null ? (carregando ? '…' : 'sem leitura') : `${fmt(n)} m${seta}`], cor, '#fff', e.cidade ? 14 : 12, op, true);
+    const valor = n == null ? (carregando ? '…' : 'sem leitura') : `${fmt(n)} m${seta}`, compacto = !horizontal || W < 640;
+    if (W < 640 && H < 420 && !e.cidade){}   // celular com o painel aberto: mapa pequeno, só os pontos coloridos (os números estão no painel)
+    else if (compacto) colocar(ocupados, p[0], p[1], [`Régua ${e.curto} · ${valor}`], cor, '#fff', e.cidade ? 13.5 : 12.5, 'lados', true);
+    else colocar(ocupados, p[0], p[1], ['Régua ' + e.curto, valor], cor, '#fff', e.cidade ? 14 : 12, op, true);
     ctx.save(); ctx.fillStyle = cor; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.arc(p[0], p[1], e.cidade ? 6 : 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
   }
@@ -998,7 +1008,7 @@ function desenhar(dt){
   desenharLeitos();
   desenharCasas();
   const ocupados = [];
-  ocupados.push([0, 0, 440, 44], [livreW - 130, 0, 130, 60]);
+  ocupados.push([0, 0, Math.min(440, livreW), W < 640 ? 52 : 44], [livreW - 130, 0, 130, 60], [livreW - 66, H - 176, 66, 176]);   // selo, botão do painel, botões de zoom
   desenharRotulos(ocupados);
   desenharChuva(ocupados);
   desenharRosa();
