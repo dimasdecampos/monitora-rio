@@ -111,7 +111,7 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
 /* ---------- ficha da régua (abre ao tocar no card) ---------- */
 .ficha-fundo{position:fixed;inset:0;z-index:60;background:#0b1a2299;display:none;align-items:center;justify-content:center;padding:14px}
 .ficha-fundo.aberta{display:flex}
-.ficha{background:#fff;border-radius:16px;width:min(640px,100%);max-height:calc(100vh - 28px);overflow-y:auto;box-shadow:0 12px 40px #0006;padding:16px 18px 20px}
+.ficha{background:#fff;border-radius:16px;width:min(1020px,100%);max-height:calc(100vh - 28px);overflow-y:auto;box-shadow:0 12px 40px #0006;padding:16px 18px 20px}
 .ficha h2{margin:0;font-size:18px;line-height:1.25}
 .ficha .topo{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
 .ficha .topo small{display:block;color:var(--tinta-2);font-size:12.5px;margin-top:2px}
@@ -121,7 +121,9 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
 .ficha .tile span{display:block;font-size:11.5px;color:var(--tinta-2)}
 .ficha .tile b{display:block;font-size:17px;line-height:1.3}
 .ficha .tile i{font-style:normal;font-size:12px;color:var(--tinta-2)}
-.ficha h3{margin:16px 0 4px;font-size:14px}
+.ficha h3{margin:14px 0 4px;font-size:14px}
+.fg-grade{display:block}
+@media (min-width:900px){.fg-grade{display:grid;grid-template-columns:1fr 1fr;gap:0 26px}.fg-col h3:first-child{margin-top:4px}.ficha .tiles{grid-template-columns:repeat(2,1fr);margin:10px 0 8px}.ficha{padding:12px 20px;max-height:calc(100vh - 12px)}.ficha .tile{padding:4px 10px}.ficha .rodape{margin-top:6px}.ficha .dia-sel{padding:4px 10px}.ficha .cotas{gap:4px}.ficha .cotas span{font-size:11px;padding:2px 7px}}
 .ficha .nota-f{font-size:12px;color:var(--tinta-2);margin:2px 0 6px}
 .ficha canvas{display:block;width:100%;touch-action:pan-y}
 .ficha .periodos{display:flex;gap:6px;margin:4px 0 6px}
@@ -219,16 +221,19 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
 <div class="ficha-fundo" id="ficha-fundo" role="dialog" aria-modal="true" aria-labelledby="fg-nome">
   <div class="ficha" id="ficha">
     <div class="topo"><div><h2 id="fg-nome"></h2><small id="fg-sub"></small></div><button class="fechar" id="fg-fechar" aria-label="Fechar">×</button></div>
+    <div class="fg-grade"><div class="fg-col">
     <div class="tiles" id="fg-tiles"></div>
     <div class="cotas" id="fg-cotas"></div>
     <h3>Nível nas últimas 48 horas</h3>
     <div class="nota-f" id="fg-nota48"></div>
     <canvas id="fg-horas"></canvas>
+    </div><div class="fg-col">
     <h3>Por dia: pico do nível e falhas de leitura</h3>
     <div class="periodos" id="fg-periodos"></div>
     <canvas id="fg-dias"></canvas>
     <div class="dia-sel" id="fg-dia-sel"></div>
     <div class="tiles" id="fg-resumo"></div>
+    </div></div>
     <div class="rodape" id="fg-rodape"></div>
   </div>
 </div>
@@ -1316,7 +1321,7 @@ function fecharFicha(){ $('#ficha-fundo').classList.remove('aberta'); document.b
 /* gráfico das últimas 48 h, com as falhas sombreadas em vermelho */
 function desenharHoras(){
   const e = FG.e; if (!e) return;
-  const L = LEIT[e.cod], c = $('#fg-horas'), [g, w] = prepCanvas(c, 150), h = 150;
+  const L = LEIT[e.cod], c = $('#fg-horas'), h = innerWidth >= 900 ? 170 : 150, [g, w] = prepCanvas(c, h);
   const fim = Date.now(), ini = fim - 48 * 36e5, esq = 36, dir = 8, top = 8, base = h - 20;
   const pts = []; if (L) L.ms.forEach((ms, i) => { if (ms >= ini) pts.push([ms, L.cm[i] / 100]); });
   if (!pts.length){ g.fillStyle = '#c43b25'; g.fillText('Sem leituras nas últimas 48 h.', esq, 40); $('#fg-nota48').textContent = ''; return; }
@@ -1357,7 +1362,7 @@ function abrirPeriodo(){
   desenharDias(); mostrarDia(); resumoPeriodo();
 }
 function desenharDias(){
-  const e = FG.e, dias = FG.dias, c = $('#fg-dias'), hT = 140, gap = 22, hF = 44, h = hT + gap + hF + 20;
+  const e = FG.e, dias = FG.dias, c = $('#fg-dias'), hT = innerWidth >= 900 ? 120 : 140, gap = 22, hF = innerWidth >= 900 ? 38 : 44, h = hT + gap + hF + 20;
   const [g, w] = prepCanvas(c, h), n = dias.length, esq = 36, dir = 6, bw = (w - esq - dir) / n;
   FG.geo = {esq, bw, n};
   const escF = Math.max(6, ...dias.map(falhasDe));          // escala da faixa de falhas (horas)
