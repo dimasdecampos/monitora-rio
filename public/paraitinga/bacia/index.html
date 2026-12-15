@@ -214,7 +214,7 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
         <span class="sw" style="background:#3d7fb5;border-radius:50%"></span><span>Régua com o rio estável</span>
         <span class="sw" style="background:#2e9e5b;border-radius:50%"></span><span>Régua com o rio baixando</span>
       </div>
-      <p class="nota">Níveis e chuva medidos pelas réguas da SP Águas (dados provisórios, podem ter falhas). A chuva também vem dos pluviômetros de Campos de Cunha e do Bairro do Pinga, e só aparece quando choveu ou está chovendo. A cor de cada régua mostra a tendência das últimas 2 horas (vermelho subindo, azul estável, verde baixando). O mapa é uma ilustração fora de escala: a água desenhada fora do leito é uma aproximação feita a partir do nível das réguas, não um mapa de inundação. Traçado dos rios: OpenStreetMap (© colaboradores, ODbL), simplificado; o trecho entre a régua de Catuçaba e o início do Chapéu mapeado, e o caminho dentro da represa, são aproximados. Em emergência ligue para a Defesa Civil (199).</p>
+      <p class="nota">Níveis e chuva medidos pelas réguas da SP Águas e pela da ANA (dados provisórios, podem ter falhas). A da ANA usa outra escala: marca cerca de 1,23 m a mais que a da Passarela. A chuva também vem dos pluviômetros de Campos de Cunha e do Bairro do Pinga, e só aparece quando choveu ou está chovendo. A cor de cada régua mostra a tendência das últimas 2 horas (vermelho subindo, azul estável, verde baixando). O mapa é uma ilustração fora de escala: a água desenhada fora do leito é uma aproximação feita a partir do nível das réguas, não um mapa de inundação. Traçado dos rios: OpenStreetMap (© colaboradores, ODbL), simplificado; o trecho entre a régua de Catuçaba e o início do Chapéu mapeado, e o caminho dentro da represa, são aproximados. Em emergência ligue para a Defesa Civil (199).</p>
     </div>
   </aside>
 </main>
@@ -384,6 +384,7 @@ const EST = [
   {cod:'sp662',   curto:'Barro Vermelho', nome:'Lagoinha — Barro Vermelho',   rio:'main',   ll:[-23.1391,-45.167]},
   {cod:'sp35388', curto:'Est. do Ribeira',nome:'Estrada do Ribeira',          rio:'main',   ll:[-23.1792,-45.2815]},
   {cod:'sp664',   curto:'Passarela',      nome:'Passarela (centro)',          rio:'main',   ll:[-23.2227,-45.3121], cidade:true},
+  {cod:'58040000', curto:'ANA',           nome:'Régua da ANA (abaixo do centro)', rio:'main', ll:[-23.2386,-45.3067], ana:true},
   {cod:'sp35413', curto:'Catuçaba',       nome:'Chapéu — Catuçaba',           rio:'chapeu', ll:[-23.2059,-45.1871]},
   {cod:'sp489',   curto:'Chapéu',         nome:'Ribeirão do Chapéu (foz)',    rio:'chapeu', ll:[-23.249,-45.2853]},
 ];
@@ -532,6 +533,26 @@ async function viaSibh(fim, ini){
   }
   return algum;
 }
+/* régua da ANA: leituras ao vivo do serviço da própria ANA (horário de Brasília), como no painel.
+   Demora 10–20 s, por isso não segura o resto do mapa: até chegar, vale a cópia salva no site */
+async function viaAna(e, ini){
+  const br = d => d.toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit', year: 'numeric'});
+  const r = await fetch(`https://telemetriaws1.ana.gov.br/ServiceANA.asmx/DadosHidrometeorologicos?codEstacao=${e.cod}&dataInicio=${br(new Date(ini))}&dataFim=${br(new Date(Date.now() + 864e5))}`, {signal: AbortSignal.timeout?.(45e3)});
+  if (!r.ok) throw new Error(`ANA ${r.status}`);
+  const xml = new DOMParser().parseFromString(await r.text(), 'text/xml'), niv = [], chu = [];
+  for (const n of xml.getElementsByTagName('DadosHidrometereologicos')){
+    const campo = k => { const v = n.getElementsByTagName(k)[0]?.textContent.trim(); return v ? +v : null; };
+    const ms = Date.parse(n.getElementsByTagName('DataHora')[0]?.textContent.trim().replace(' ', 'T') + '-03:00');
+    if (!(ms >= ini)) continue;
+    const nivel = campo('Nivel'), mm = campo('Chuva');
+    if (nivel != null && nivel >= 0) niv.push([ms, nivel]);
+    if (mm != null && mm >= 0 && mm <= 50) chu.push([ms, mm]);
+  }
+  if (!niv.length) return;
+  chu.sort((a, b) => a[0] - b[0]); guardar(e.cod, niv, chu);
+  ultimaLeitura = Math.max(ultimaLeitura || 0, LEIT[e.cod].ms.at(-1));
+  tPrep = null; serieCache = picoCache = null; precisa = true; tPainel = -1;
+}
 async function viaHistorico(e, ini){
   const meses = [];
   for (const d = new Date(new Date(ini).getFullYear(), new Date(ini).getMonth(), 1); d <= new Date(); d.setMonth(d.getMonth() + 1)) meses.push(`${d.getFullYear()}-${p2(d.getMonth() + 1)}`);
@@ -551,6 +572,7 @@ async function atualizarLeituras(){
   const estavaAoVivo = carregando || t >= JANELA - .05;
   T0 = fim - JANELA * 36e5; if (estavaAoVivo) t = JANELA;
   tPrep = null; serieCache = picoCache = null; carregando = false; precisa = true; tPainel = -1;
+  for (const e of EST) if (e.ana) viaAna(e, ini).catch(() => {});
 }
 
 /* ---------- terreno em camadas ----------
@@ -1311,7 +1333,7 @@ function abrirFicha(cod){
   $('#fg-periodos').innerHTML = [7, 15, 30, 90].map(n => `<button data-n="${n}" class="${n === FG.n ? 'on' : ''}">${n} dias</button>`).join('');
   $('#fg-periodos').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; FG.n = +b.dataset.n; FG.sel = -1; abrirPeriodo(); };
   $('#fg-rodape').textContent = [m.observacao, m.historico_desde ? `Histórico guardado desde ${m.historico_desde}.` : null,
-    'Falha = hora do dia em que a régua não mandou nenhuma leitura. Dados provisórios da SP Águas.'].filter(Boolean).join(' ');
+    `Falha = hora do dia em que a régua não mandou nenhuma leitura. Dados provisórios da ${e.ana ? 'ANA' : 'SP Águas'}.`].filter(Boolean).join(' ');
   $('#ficha-fundo').classList.add('aberta');
   document.body.style.overflow = 'hidden';
   requestAnimationFrame(() => { desenharHoras(); abrirPeriodo(); });
