@@ -107,6 +107,32 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
   input[type=range]{height:28px}
   .seg button,.vel button,.linha-agora button{min-height:34px}
 }
+
+/* ---------- ficha da régua (abre ao tocar no card) ---------- */
+.ficha-fundo{position:fixed;inset:0;z-index:60;background:#0b1a2299;display:none;align-items:center;justify-content:center;padding:14px}
+.ficha-fundo.aberta{display:flex}
+.ficha{background:#fff;border-radius:16px;width:min(640px,100%);max-height:calc(100vh - 28px);overflow-y:auto;box-shadow:0 12px 40px #0006;padding:16px 18px 20px}
+.ficha h2{margin:0;font-size:18px;line-height:1.25}
+.ficha .topo{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.ficha .topo small{display:block;color:var(--tinta-2);font-size:12.5px;margin-top:2px}
+.ficha .fechar{border:0;background:#eef2f3;border-radius:50%;width:34px;height:34px;font-size:20px;line-height:1;cursor:pointer;flex:none}
+.ficha .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:12px 0}
+.ficha .tile{background:#f4f7f8;border-radius:10px;padding:8px 10px}
+.ficha .tile span{display:block;font-size:11.5px;color:var(--tinta-2)}
+.ficha .tile b{display:block;font-size:17px;line-height:1.3}
+.ficha .tile i{font-style:normal;font-size:12px;color:var(--tinta-2)}
+.ficha h3{margin:16px 0 4px;font-size:14px}
+.ficha .nota-f{font-size:12px;color:var(--tinta-2);margin:2px 0 6px}
+.ficha canvas{display:block;width:100%;touch-action:pan-y}
+.ficha .periodos{display:flex;gap:6px;margin:4px 0 6px}
+.ficha .periodos button{border:1px solid var(--linha);background:#fff;border-radius:999px;padding:3px 11px;font:inherit;font-size:12.5px;cursor:pointer}
+.ficha .periodos button.on{background:#1d2b33;color:#fff;border-color:#1d2b33}
+.ficha .dia-sel{min-height:38px;font-size:13px;background:#f4f7f8;border-radius:8px;padding:6px 10px;margin-top:6px}
+.ficha .cotas{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.ficha .cotas span{font-size:12px;border-radius:999px;padding:2px 9px;color:#fff;white-space:nowrap}
+.ficha .ruim{color:#c43b25}
+.ficha .rodape{margin-top:14px;font-size:12px;color:var(--tinta-2)}
+@media (max-width:700px){.ficha-fundo{align-items:flex-end;padding:0}.ficha{border-radius:16px 16px 0 0;max-height:92vh;width:100%}}
 </style>
 </head>
 <body>
@@ -190,6 +216,22 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
     </div>
   </aside>
 </main>
+<div class="ficha-fundo" id="ficha-fundo" role="dialog" aria-modal="true" aria-labelledby="fg-nome">
+  <div class="ficha" id="ficha">
+    <div class="topo"><div><h2 id="fg-nome"></h2><small id="fg-sub"></small></div><button class="fechar" id="fg-fechar" aria-label="Fechar">×</button></div>
+    <div class="tiles" id="fg-tiles"></div>
+    <div class="cotas" id="fg-cotas"></div>
+    <h3>Nível nas últimas 48 horas</h3>
+    <div class="nota-f" id="fg-nota48"></div>
+    <canvas id="fg-horas"></canvas>
+    <h3>Por dia: pico do nível e falhas de leitura</h3>
+    <div class="periodos" id="fg-periodos"></div>
+    <canvas id="fg-dias"></canvas>
+    <div class="dia-sel" id="fg-dia-sel"></div>
+    <div class="tiles" id="fg-resumo"></div>
+    <div class="rodape" id="fg-rodape"></div>
+  </div>
+</div>
 
 <script>
 "use strict";
@@ -356,6 +398,7 @@ const FONTES = [...EST, ...PLUVIOS];
 const BASE = .45, JANELA = 48;
 let T0 = Date.now() - JANELA * 36e5;
 const LEIT = {};          // cod -> {ms: [], cm: [], chuva: [[ms, mm]]}
+const DIARIO = {};        // cod -> diario.json (resumo por dia, desde o início do histórico)
 const NORMAL = {};        // cod -> nível típico (cm): mediana dos últimos 60 dias
 let ultimaLeitura = null, fonteDados = '', carregando = true;
 const msDe = tt => T0 + tt * 36e5;
@@ -443,6 +486,7 @@ async function carregarDados(){
   await Promise.all(EST.map(async e => {
     try {
       const j = await fetch(`../historico/${e.cod}/diario.json`).then(r => r.ok ? r.json() : null);
+      if (j) DIARIO[e.cod] = j;
       const v = (j?.dados || []).slice(-60).map(d => d[2]).filter(x => x != null).sort((a, b) => a - b);
       if (v.length) NORMAL[e.cod] = v[v.length >> 1];
     } catch {}
@@ -903,6 +947,7 @@ function colocar(ocupados, x, y, linhas, fundo, texto, fonte, opcoes, pino){
   ctx.fillStyle = texto; ctx.textBaseline = 'top';
   linhas.forEach((l, k) => { ctx.font = `${k ? 400 : 650} ${k ? fonte - 1 : fonte}px system-ui,Segoe UI,sans-serif`; ctx.fillText(l, esc[0] + 7, esc[1] + 4 + k * (fonte + 3)); });
   ctx.restore();
+  return esc;
 }
 function textoHalo(txt, x, y, cor, fonte, estilo, ocupados){
   fonte *= FS;
@@ -926,7 +971,9 @@ const opcoesEtiqueta = (() => { // posições candidatas ao redor do pino, de pe
   for (const r of [54, 74, 100, 132, 168]) for (const a of [90, 62, 118, 36, 144, 12, 168, -90, -60, -120]) l.push([Math.round(Math.cos(a * Math.PI / 180) * r * 1.5), Math.round(Math.sin(a * Math.PI / 180) * r)]);
   return l;
 })();
+const CAIXAS = [];   // áreas clicáveis das réguas (card e pino), em px da tela
 function desenharRotulos(ocupados){
+  CAIXAS.length = 0;
   for (const N of NOMES_RIO){
     const R = RIO[N.rio], a = proj(...pontoNoRio(R, N.s - .03)), b = proj(...pontoNoRio(R, N.s + .03));
     let ang = Math.atan2(b[1] - a[1], b[0] - a[0]); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
@@ -958,8 +1005,9 @@ function desenharRotulos(ocupados){
     const seta = d > .02 ? ' ↑' : d < -.02 ? ' ↓' : '', cor = n == null ? '#7a8a93' : d > .02 ? '#d8402b' : d < -.02 ? '#2e9e5b' : '#3d7fb5';   // subindo vermelho, baixando verde, estável azul
     const op = e.cod === 'sp489' ? [[105, -28], [105, -70], [0, -56], [100, 60]] : e.cod === 'sp35413' ? [[0, -40], [-60, -60], [60, -60], [0, -90]] : e.cod === 'sp35388' ? [[-150, 104], [-190, 90], [-60, 150], [0, 150]] : e.cidade ? [[120, 58], [120, 100], [150, -30], [-120, 60], [0, 120], [0, -60]] : opcoesEtiqueta;
     const valor = n == null ? (carregando ? '…' : 'sem leitura') : `${fmt(n)} m${seta}`, compacto = !horizontal || W < 640;
-    if (compacto) colocar(ocupados, p[0], p[1], [`Régua ${e.curto} · ${valor}`], cor, '#fff', e.cidade ? 13.5 : 12.5, 'lados', true);
-    else colocar(ocupados, p[0], p[1], ['Régua ' + e.curto, valor], cor, '#fff', e.cidade ? 14 : 12, op, true);
+    const cx0 = compacto ? colocar(ocupados, p[0], p[1], [`Régua ${e.curto} · ${valor}`], cor, '#fff', e.cidade ? 13.5 : 12.5, 'lados', true)
+      : colocar(ocupados, p[0], p[1], ['Régua ' + e.curto, valor], cor, '#fff', e.cidade ? 14 : 12, op, true);
+    CAIXAS.push({cod: e.cod, r: cx0}, {cod: e.cod, r: [p[0] - 11, p[1] - 11, 22, 22]});
     ctx.save(); ctx.fillStyle = cor; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.arc(p[0], p[1], e.cidade ? 6 : 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
   }
@@ -1179,6 +1227,219 @@ document.querySelectorAll('.zoom button').forEach(b => b.onclick = () => {
 });
 var tmr; window.addEventListener('resize', () => { clearTimeout(tmr); tmr = setTimeout(() => { prepararVista(); desenharGrafico(); }, 80); });
 document.addEventListener('keydown', e => { if (e.code === 'Space' && e.target === document.body){ e.preventDefault(); $('#play').click(); } });
+
+/* ---------- ficha da régua: abre ao tocar no card (ou no pino) ---------- */
+const FG = {e: null, dias: [], n: 30, sel: -1, cache: null};
+const SEM_REG = '#6b8fa8';
+const chaveDia = ms => new Date(ms - 3 * 36e5).toISOString().slice(0, 10);          // dia em Brasília (UTC-3)
+const dmChave = k => `${k.slice(8, 10)}/${k.slice(5, 7)}`;
+const diaSemana = k => DIAS[new Date(k + 'T12:00:00Z').getUTCDay()];
+const corNivel = (e, m) => { const st = statusDe(m, e.cotas); return st < 0 ? SEM_REG : STATUS[st].cor; };
+const HOR = h => h === 1 ? '1 h' : `${h} h`;
+function idadeTxt(ms){
+  const m = Math.round((Date.now() - ms) / 6e4);
+  return m < 1 ? 'agora' : m < 90 ? `há ${m} min` : m < 48 * 60 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} dias`;
+}
+function prepCanvas(c, h){
+  const d = Math.min(devicePixelRatio || 1, 2), w = c.clientWidth || 300;
+  c.width = Math.round(w * d); c.height = Math.round(h * d); c.style.height = h + 'px';
+  const g = c.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+  g.font = '11px system-ui,Segoe UI,sans-serif'; return [g, w];
+}
+
+/* resumo por dia: histórico diário (diario.json) e, para ontem e hoje, as leituras ao vivo */
+function resumoDiario(e){
+  const mapa = new Map(), D = DIARIO[e.cod], preench = new Set(D?.preenchidos?.dias || []);
+  for (const [dia, mn, md, mx, , , chuva, lei] of D?.dados || []) mapa.set(dia, {dia, mn, md, mx, chuva, lei: lei ?? 0, esp: 24, preench: preench.has(dia)});
+  const L = LEIT[e.cod], agora = Date.now(), hoje = chaveDia(agora), hAtual = new Date(agora - 3 * 36e5).getUTCHours();
+  if (L?.ms.length) for (const k of [chaveDia(agora - 864e5), hoje]){
+    const ini = Date.parse(k + 'T03:00:00Z');                 // 00:00 de Brasília
+    if (L.ms[0] > ini + 36e5) continue;                       // a janela ao vivo não cobre o começo desse dia
+    const esp = k === hoje ? hAtual : 24, horas = new Set(); let mx = -1, mn = 1e9, soma = 0, nn = 0, chuva = 0;
+    L.ms.forEach((ms, i) => {
+      if (ms < ini || ms >= ini + 864e5) return;
+      const h = Math.floor((ms - ini) / 36e5); if (h < esp) horas.add(h);
+      mx = Math.max(mx, L.cm[i]); mn = Math.min(mn, L.cm[i]); soma += L.cm[i]; nn++;
+    });
+    for (const [ms, mm] of L.chuva) if (ms >= ini && ms < ini + 864e5) chuva += mm;
+    if (nn) mapa.set(k, {dia: k, mn, md: soma / nn, mx, chuva: chuva || (mapa.get(k)?.chuva ?? null), lei: horas.size, esp, preench: false});
+  }
+  return mapa;
+}
+function diasDoPeriodo(e, n){
+  const mapa = resumoDiario(e), chaves = [...mapa.keys()].sort(), primeiro = chaves[0];
+  const hoje = chaveDia(Date.now()), out = [];
+  for (let i = n - 1; i >= 0; i--){
+    const k = chaveDia(Date.parse(hoje + 'T15:00:00Z') - i * 864e5);
+    if (mapa.has(k)) out.push(mapa.get(k));
+    else if (primeiro && k > primeiro && k <= hoje) out.push({dia: k, mn: null, md: null, mx: null, chuva: null, lei: 0, esp: k === hoje ? new Date(Date.now() - 3 * 36e5).getUTCHours() : 24, semRegistro: true});
+    else out.push({dia: k, vazio: true});
+  }
+  return out;
+}
+const falhasDe = d => d.vazio ? 0 : Math.max(0, d.esp - d.lei);
+
+function abrirFicha(cod){
+  const e = E[cod]; if (!e) return;
+  FG.e = e; FG.sel = -1; FG.n = FG.n || 30;
+  const m = e.meta || {}, L = LEIT[cod];
+  $('#fg-nome').textContent = 'Régua ' + (m.nome || e.nome);
+  $('#fg-sub').textContent = [m.operadora, m.prefixo ? `prefixo ${m.prefixo}` : null, e.horas ? `a água daqui chega à cidade em cerca de ${e.horas} h` : null].filter(Boolean).join(' · ');
+  // números de agora
+  const ult = L?.ms.length ? {ms: L.ms.at(-1), cm: L.cm.at(-1)} : null;
+  const velho = !ult || Date.now() - ult.ms > 2 * 36e5;
+  const n2 = leituraCm(cod, JANELA - 2), dv = ult && n2 != null ? ult.cm - n2 : null;
+  const tend = dv == null || velho ? '—' : dv > 2 ? `subindo ${Math.round(dv)} cm em 2 h` : dv < -2 ? `baixando ${Math.round(-dv)} cm em 2 h` : 'estável';
+  const st = ult ? statusDe(ult.cm / 100, e.cotas) : -1;
+  const nor = NORMAL[cod];
+  let pico48 = null;
+  if (L) L.cm.forEach((c, i) => { if (L.ms[i] >= Date.now() - 48 * 36e5 && (!pico48 || c > pico48.cm)) pico48 = {cm: c, ms: L.ms[i]}; });
+  const tile = (t, b, i) => `<div class="tile"><span>${t}</span><b>${b}</b>${i ? `<i>${i}</i>` : ''}</div>`;
+  $('#fg-tiles').innerHTML =
+    tile('Nível agora', ult ? `${fmt(ult.cm / 100)} m` : 'sem leitura', ult ? `${st < 0 ? 'sem cota oficial' : STATUS[st].nome} · ${tend}` : 'a régua não mandou dados') +
+    `<div class="tile"><span>Última leitura</span><b class="${velho ? 'ruim' : ''}">${ult ? idadeTxt(ult.ms) : '—'}</b>${ult ? `<i>${horaMs(ult.ms)}</i>` : ''}</div>` +
+    tile('Pico em 48 h', pico48 ? `${fmt(pico48.cm / 100)} m` : '—', pico48 ? horaMs(pico48.ms) : '') +
+    tile('Nível típico', nor != null ? `${fmt(nor / 100)} m` : '—', 'mediana dos últimos 60 dias');
+  const nomesCota = ['Atenção', 'Alerta', 'Emergência', 'Transbordamento'];
+  const cs = (e.cotas || []).map((c, k) => c == null ? '' : `<span style="background:${STATUS[k + 1].cor}">${nomesCota[k]} ${fmt(c)} m</span>`).join('');
+  $('#fg-cotas').innerHTML = cs || '<span style="background:#557584">Esta régua não tem cotas oficiais</span>';
+  $('#fg-periodos').innerHTML = [7, 15, 30, 90].map(n => `<button data-n="${n}" class="${n === FG.n ? 'on' : ''}">${n} dias</button>`).join('');
+  $('#fg-periodos').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; FG.n = +b.dataset.n; FG.sel = -1; abrirPeriodo(); };
+  $('#fg-rodape').textContent = [m.observacao, m.historico_desde ? `Histórico guardado desde ${m.historico_desde}.` : null,
+    'Falha = hora do dia em que a régua não mandou nenhuma leitura. Dados provisórios da SP Águas.'].filter(Boolean).join(' ');
+  $('#ficha-fundo').classList.add('aberta');
+  document.body.style.overflow = 'hidden';
+  requestAnimationFrame(() => { desenharHoras(); abrirPeriodo(); });
+}
+function fecharFicha(){ $('#ficha-fundo').classList.remove('aberta'); document.body.style.overflow = ''; FG.e = null; }
+
+/* gráfico das últimas 48 h, com as falhas sombreadas em vermelho */
+function desenharHoras(){
+  const e = FG.e; if (!e) return;
+  const L = LEIT[e.cod], c = $('#fg-horas'), [g, w] = prepCanvas(c, 150), h = 150;
+  const fim = Date.now(), ini = fim - 48 * 36e5, esq = 36, dir = 8, top = 8, base = h - 20;
+  const pts = []; if (L) L.ms.forEach((ms, i) => { if (ms >= ini) pts.push([ms, L.cm[i] / 100]); });
+  if (!pts.length){ g.fillStyle = '#c43b25'; g.fillText('Sem leituras nas últimas 48 h.', esq, 40); $('#fg-nota48').textContent = ''; return; }
+  const vs = pts.map(p => p[1]); let lo = Math.min(...vs), hi = Math.max(...vs);
+  const acima = (e.cotas || []).find(x => x != null && x > hi); if (acima != null && acima - hi < Math.max(.6, (hi - lo) * 1.5)) hi = acima + .03;
+  const folga = Math.max(.12, (hi - lo) * .12); lo = Math.max(0, lo - folga); hi += folga;
+  const X = ms => esq + (ms - ini) / (fim - ini) * (w - esq - dir), Y = v => base - (v - lo) / (hi - lo) * (base - top);
+  g.strokeStyle = '#e3eaee'; g.fillStyle = '#6b7c85'; g.lineWidth = 1; g.textAlign = 'right';
+  for (let k = 0; k <= 3; k++){ const v = lo + (hi - lo) * k / 3, y = Y(v); g.beginPath(); g.moveTo(esq, y); g.lineTo(w - dir, y); g.stroke(); g.fillText(fmt1(v), esq - 4, y + 4); }
+  // falhas: trechos sem leitura por mais de 75 min
+  const lim = 75 * 6e4; let horasFalha = 0; const lacunas = [];
+  let ant = ini; for (const [ms] of pts){ if (ms - ant > lim) lacunas.push([ant, ms]); ant = ms; }
+  if (fim - ant > lim) lacunas.push([ant, fim]);
+  g.fillStyle = 'rgba(216,64,43,.16)'; for (const [a, b] of lacunas) g.fillRect(X(a), top, X(b) - X(a), base - top);
+  const horas = new Set(pts.map(p => Math.floor((fim - p[0]) / 36e5))); horasFalha = 48 - horas.size;
+  // cotas
+  (e.cotas || []).forEach((cota, k) => { if (cota == null || cota < lo || cota > hi) return;
+    g.strokeStyle = STATUS[k + 1].cor; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(esq, Y(cota)); g.lineTo(w - dir, Y(cota)); g.stroke(); g.setLineDash([]);
+    g.fillStyle = STATUS[k + 1].cor; g.textAlign = 'left'; g.fillText(['atenção', 'alerta', 'emergência', 'transbordamento'][k], esq + 4, Y(cota) - 3); });
+  // linha (quebrada nas lacunas)
+  g.strokeStyle = '#1d5f93'; g.lineWidth = 2; g.lineJoin = 'round'; g.beginPath();
+  pts.forEach(([ms, v], i) => { const quebra = i === 0 || ms - pts[i - 1][0] > lim; if (quebra) g.moveTo(X(ms), Y(v)); else g.lineTo(X(ms), Y(v)); });
+  g.stroke();
+  const [um, uv] = pts.at(-1); g.fillStyle = '#1d5f93'; g.beginPath(); g.arc(X(um), Y(uv), 3.5, 0, 7); g.fill();
+  g.fillStyle = '#6b7c85'; g.textAlign = 'center';
+  for (const hh of [48, 36, 24, 12, 0]){ const x = X(fim - hh * 36e5); g.textAlign = hh === 48 ? 'left' : hh === 0 ? 'right' : 'center'; g.fillText(hh ? `-${hh} h` : 'agora', x, h - 5); }
+  $('#fg-nota48').innerHTML = horasFalha > 0
+    ? `Em <b class="ruim">${HOR(horasFalha)}</b> das últimas 48 a régua não mandou leitura (trechos em vermelho).`
+    : 'A régua mandou leituras em todas as últimas 48 horas.';
+}
+
+/* gráfico por dia: barras = pico do dia (cor da cota atingida); faixa de baixo = horas sem leitura */
+function abrirPeriodo(){
+  const e = FG.e; if (!e) return;
+  document.querySelectorAll('#fg-periodos button').forEach(b => b.classList.toggle('on', +b.dataset.n === FG.n));
+  FG.dias = diasDoPeriodo(e, FG.n);
+  if (FG.sel < 0 || FG.sel >= FG.dias.length) FG.sel = FG.dias.length - 1;
+  desenharDias(); mostrarDia(); resumoPeriodo();
+}
+function desenharDias(){
+  const e = FG.e, dias = FG.dias, c = $('#fg-dias'), hT = 140, gap = 22, hF = 44, h = hT + gap + hF + 20;
+  const [g, w] = prepCanvas(c, h), n = dias.length, esq = 36, dir = 6, bw = (w - esq - dir) / n;
+  FG.geo = {esq, bw, n};
+  const escF = Math.max(6, ...dias.map(falhasDe));          // escala da faixa de falhas (horas)
+  const picos = dias.map(d => d.mx != null ? d.mx / 100 : null).filter(x => x != null);
+  if (!picos.length){ g.fillStyle = '#6b7c85'; g.fillText('Sem histórico guardado para este período.', esq, 40); return; }
+  let topo = Math.max(.5, ...picos); const acima = (e.cotas || []).find(x => x != null && x > topo); if (acima != null && acima - topo < topo * .35) topo = acima + .05;
+  topo *= 1.1; const Y = v => hT - v / topo * (hT - 8);
+  g.lineWidth = 1; g.textAlign = 'right';
+  for (let k = 0; k <= 3; k++){ const v = topo * k / 3, y = Y(v); g.strokeStyle = '#e3eaee'; g.beginPath(); g.moveTo(esq, y); g.lineTo(w - dir, y); g.stroke(); g.fillStyle = '#6b7c85'; g.fillText(fmt1(v), esq - 4, y + 4); }
+  (e.cotas || []).forEach((cota, k) => { if (cota == null || cota > topo) return;
+    g.strokeStyle = STATUS[k + 1].cor; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(esq, Y(cota)); g.lineTo(w - dir, Y(cota)); g.stroke(); g.setLineDash([]); });
+  dias.forEach((d, i) => {
+    const x = esq + i * bw, bl = Math.max(2, bw - (bw > 8 ? 3 : 1));
+    if (i === FG.sel){ g.fillStyle = 'rgba(29,43,51,.08)'; g.fillRect(x, 0, bw, h - 18); }
+    if (d.mx != null){ g.fillStyle = corNivel(e, d.mx / 100); g.fillRect(x + (bw - bl) / 2, Y(d.mx / 100), bl, hT - Y(d.mx / 100)); }
+    else if (!d.vazio){ g.fillStyle = '#b8c4ca'; g.fillRect(x + (bw - bl) / 2, hT - 3, bl, 3); }
+    const f = falhasDe(d), y0 = hT + gap;
+    if (d.vazio) return;
+    if (f > 0){ const fh = Math.max(3, f / escF * hF); g.fillStyle = '#d8402b'; g.fillRect(x + (bw - bl) / 2, y0 + hF - fh, bl, fh); }
+    else { g.fillStyle = 'rgba(46,158,91,.55)'; g.fillRect(x + (bw - bl) / 2, y0 + hF - 2, bl, 2); }
+  });
+  g.fillStyle = '#6b7c85'; g.textAlign = 'right'; g.fillText(`${escF} h`, esq - 4, hT + gap + 9); g.fillText('0', esq - 4, hT + gap + hF);
+  g.strokeStyle = '#e3eaee'; g.beginPath(); g.moveTo(esq, hT + gap + hF + .5); g.lineTo(w - dir, hT + gap + hF + .5); g.stroke();
+  g.fillStyle = '#c43b25'; g.textAlign = 'left'; g.fillText('horas sem leitura por dia', esq + 2, hT + gap - 6);
+  let ultX = -99, ultLarg = 0; g.fillStyle = '#6b7c85'; g.textAlign = 'center';
+  dias.forEach((d, i) => { const ehPrimeiro = i === 0 || d.dia.slice(8) === '01', txt = ehPrimeiro ? dmChave(d.dia) : d.dia.slice(8);
+    const lg = g.measureText(txt).width, x = Math.min(Math.max(esq + i * bw + bw / 2, esq + lg / 2), w - lg / 2 - 2);
+    if (x - lg / 2 < ultX + ultLarg / 2 + 10) return; g.fillText(txt, x, h - 5); ultX = x; ultLarg = lg; });
+}
+function mostrarDia(){
+  const d = FG.dias[FG.sel], el = $('#fg-dia-sel'); if (!d || d.vazio){ el.textContent = 'Toque numa barra para ver o dia.'; return; }
+  const hoje = d.dia === chaveDia(Date.now()), f = falhasDe(d);
+  const cab = `<b>${diaSemana(d.dia)} ${dmChave(d.dia)}${hoje ? ' (hoje, até agora)' : ''}</b>`;
+  if (d.semRegistro){ el.innerHTML = `${cab}: <span class="ruim">sem nenhuma leitura</span> (${HOR(d.esp)} de falha).`; return; }
+  el.innerHTML = `${cab}: pico <b>${fmt(d.mx / 100)} m</b> · mínimo ${fmt(d.mn / 100)} m · média ${fmt(d.md / 100)} m` +
+    `${d.chuva != null ? ` · chuva ${fmt1(d.chuva)} mm` : ''}<br>` +
+    (f > 0 ? `<span class="ruim">${HOR(f)} sem leitura de ${d.esp}</span>` : `<span style="color:#2e9e5b">sem falhas${d.esp < 24 ? ' até agora' : ''}</span>`) +
+    (d.preench ? ' · dia completado com dados de outra régua' : '');
+}
+function resumoPeriodo(){
+  const e = FG.e, ds = FG.dias.filter(d => !d.vazio);
+  if (!ds.length){ $('#fg-resumo').innerHTML = ''; return; }
+  const com = ds.filter(d => d.mx != null), maior = com.reduce((a, d) => !a || d.mx > a.mx ? d : a, null);
+  const tf = ds.reduce((s, d) => s + falhasDe(d), 0), te = ds.reduce((s, d) => s + d.esp, 0), diasF = ds.filter(d => falhasDe(d) > 0).length;
+  const chuva = com.filter(d => d.chuva != null).reduce((s, d) => s + d.chuva, 0), temChuva = com.some(d => d.chuva != null);
+  const tile = (t, b, i) => `<div class="tile"><span>${t}</span><b>${b}</b>${i ? `<i>${i}</i>` : ''}</div>`;
+  $('#fg-resumo').innerHTML =
+    tile(`Maior pico em ${FG.n} dias`, maior ? `${fmt(maior.mx / 100)} m` : '—', maior ? `${diaSemana(maior.dia)} ${dmChave(maior.dia)}` : '') +
+    tile('Horas sem leitura', HOR(tf), `${diasF} de ${ds.length} dias com falha`) +
+    tile('Régua funcionando', te ? `${(100 - tf / te * 100).toFixed(1).replace('.', ',')}%` : '—', 'das horas do período') +
+    (temChuva ? tile('Chuva no período', `${Math.round(chuva)} mm`, 'no pluviômetro desta régua') : '');
+}
+
+$('#fg-fechar').onclick = fecharFicha;
+$('#ficha-fundo').addEventListener('pointerdown', ev => { if (ev.target === $('#ficha-fundo')) fecharFicha(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && FG.e) fecharFicha(); });
+(() => {
+  const c = $('#fg-dias'), pega = ev => { const r = c.getBoundingClientRect(), g = FG.geo; if (!g) return;
+    const i = Math.floor((ev.clientX - r.left - g.esq) / g.bw); if (i < 0 || i >= g.n || i === FG.sel) return;
+    FG.sel = i; desenharDias(); mostrarDia(); };
+  c.addEventListener('pointerdown', pega); c.addEventListener('pointermove', ev => { if (ev.buttons || ev.pointerType === 'mouse') pega(ev); });
+})();
+window.addEventListener('resize', () => { if (FG.e){ desenharHoras(); desenharDias(); } });
+
+/* toque no card ou no pino de uma régua (sem arrastar) abre a ficha */
+const caixaEm = (x, y) => { for (let i = CAIXAS.length - 1; i >= 0; i--){ const [a, b, w, h] = CAIXAS[i].r; if (x >= a && x <= a + w && y >= b && y <= b + h) return CAIXAS[i]; } return null; };
+let toqueIni = null;
+cena.addEventListener('pointerdown', ev => {
+  if (ev.target.closest('button')) { toqueIni = null; return; }
+  toqueIni = toques.size > 1 ? null : {id: ev.pointerId, x: ev.clientX, y: ev.clientY, t: performance.now()};
+  if (toques.size > 1) toqueIni = null;
+});
+cena.addEventListener('pointerup', ev => {
+  const t0 = toqueIni; toqueIni = null;
+  if (!t0 || t0.id !== ev.pointerId || performance.now() - t0.t > 700 || Math.hypot(ev.clientX - t0.x, ev.clientY - t0.y) > 8) return;
+  const r = cv.getBoundingClientRect(), hit = caixaEm(ev.clientX - r.left, ev.clientY - r.top);
+  if (hit) abrirFicha(hit.cod);
+});
+cena.addEventListener('pointermove', ev => {
+  if (ev.buttons || ev.pointerType !== 'mouse') return;
+  const r = cv.getBoundingClientRect(); cena.style.cursor = caixaEm(ev.clientX - r.left, ev.clientY - r.top) ? 'pointer' : '';
+});
 
 /* ---------- laço ---------- */
 let ult = performance.now(), tPainel = -1;
