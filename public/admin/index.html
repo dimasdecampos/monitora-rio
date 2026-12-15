@@ -103,6 +103,8 @@ code { font-size: 13px; }
 .avisos-adm th, .avisos-adm td { text-align: left; white-space: normal; vertical-align: top; }
 .avisos-adm td:last-child, .avisos-adm th:last-child { text-align: right; white-space: nowrap; }
 .avisos-adm .eu { font-size: 12px; font-weight: 600; color: var(--hit); }
+.antigo { color: var(--over); font-weight: 600; }
+.avisos-adm .obs { font-size: 12px; color: var(--muted); }
 .pleg i { width: 18px; height: 6px; border-radius: 3px; background: var(--c); display: inline-block; }
 </style>
 </head>
@@ -113,7 +115,7 @@ code { font-size: 13px; }
 
   <section id="avisosAdm">
     <div class="cab">
-      <div><h2>Avisos no celular</h2><p class="nota">Aparelhos inscritos nos avisos (Web Push). Cada um escolheu a partir de que cota quer ser avisado e se quer a previsão (experimental). Remover tira o aparelho da lista; para voltar, a pessoa liga os avisos de novo no painel. Ntfy, Telegram e WhatsApp recebem tudo e não aparecem aqui.</p></div>
+      <div><h2>Avisos no celular</h2><p class="nota">Aparelhos inscritos nos avisos (Web Push). Cada um escolheu a partir de que cota quer ser avisado e se quer a previsão (experimental). Remover tira o aparelho da lista; para voltar, a pessoa liga os avisos de novo no painel. Ntfy, Telegram e WhatsApp recebem tudo e não aparecem aqui.</p><p class="nota">Endereço: cada domínio tem a sua inscrição. Quem ligou os avisos no endereço antigo (dimasdecampos.github.io) segue recebendo por ele, com o nível escolhido lá, que não dá mais para mudar; se também ligou no domínio novo, recebe duas vezes. "A confirmar": inscrição de antes desta coluna, confirmada quando a pessoa abrir o painel de novo.</p></div>
       <button class="btn" id="aAtualizar" type="button">Atualizar</button>
     </div>
     <div class="painel"><p id="aResumo" style="margin: 0">Carregando…</p></div>
@@ -686,6 +688,17 @@ const NOME_NIVEL = { atencao: "Atenção", alerta: "Alerta", emergencia: "Emerg�
 const ORDEM_NIVEL = ["atencao", "alerta", "emergencia", "extravasamento"];
 const NOME_RIO = { paraitinga: "Paraitinga", paraibuna: "Paraibuna" };
 const aparelho = h => /googleapis/.test(h) ? "Android / Chrome" : /apple/.test(h) ? "iPhone / Safari" : /mozilla/.test(h) ? "Firefox" : /windows/.test(h) ? "Edge / Windows" : h;
+// de que domínio veio a inscrição (coluna origem; null = de antes da coluna, ainda não confirmada pelo painel)
+const DOMINIO = "rio.slparaitinga.com", ANTIGO = "dimasdecampos.github.io";
+const tipoOrigem = o => !o ? "confirmar" : o === DOMINIO ? "novo" : o === ANTIGO ? "antigo" : "outro";
+const NOME_ORIGEM = { novo: DOMINIO, antigo: "endereço antigo (github.io)", confirmar: "a confirmar", outro: "outro" };
+function origemHtml(o) {
+  const t = tipoOrigem(o);
+  if (t === "novo") return escH(DOMINIO);
+  if (t === "antigo") return `<span class="antigo">${escH(ANTIGO)}</span><br><span class="obs">endereço antigo: nível não muda mais</span>`;
+  if (t === "confirmar") return `<span class="obs">a confirmar</span>`;
+  return escH(o);
+}
 function recebe(i) {
   const n = (NOME_NIVEL[i.nivel] || i.nivel).toLowerCase();
   const base = i.nivel === "atencao" ? "Tudo: chegada a cada cota, descida, água subindo rio acima, começou a baixar, represamento e régua sem dados"
@@ -714,11 +727,16 @@ async function avisosAdm() {
           return `<b>${escH(NOME_RIO[r] || r)}</b>: ${l.length} (${partes.join(", ")}${prev ? `; ${prev} com previsão` : ""})`;
         }).join(" · ")
       : "Ninguém está inscrito nos avisos.";
+    if (lista.length) {
+      const pc = ["novo", "antigo", "confirmar", "outro"].map(t => [t, lista.filter(i => tipoOrigem(i.origem) === t).length]).filter(([, c]) => c);
+      resumo.innerHTML += `<br>Por endereço: ` + pc.map(([t, c]) => t === "antigo" ? `<b class="antigo">${c} no ${NOME_ORIGEM[t]}</b>` : `${c} ${t === "confirmar" ? "a confirmar" : "em " + NOME_ORIGEM[t]}`).join(" · ");
+    }
     const desde = t => new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
     tabela.innerHTML = lista.length
-      ? `<thead><tr><th>Rio</th><th>Aparelho</th><th>Desde</th><th>A partir de</th><th>O que recebe</th><th></th></tr></thead><tbody>` + lista.map(i => `<tr>
+      ? `<thead><tr><th>Rio</th><th>Aparelho</th><th>Endereço</th><th>Desde</th><th>A partir de</th><th>O que recebe</th><th></th></tr></thead><tbody>` + lista.map(i => `<tr>
           <td>${escH(NOME_RIO[i.bacia] || i.bacia)}</td>
           <td>${escH(aparelho(i.servico))}${i.id === eu ? `<br><span class="eu">este aparelho</span>` : ""}</td>
+          <td>${origemHtml(i.origem)}</td>
           <td>${desde(i.criado)}</td><td>${escH(NOME_NIVEL[i.nivel] || i.nivel)}</td><td>${escH(recebe(i))}</td>
           <td><button class="btn" type="button" data-id="${escH(i.id)}" data-bacia="${escH(i.bacia)}">Remover</button></td></tr>`).join("") + "</tbody>"
       : `<tbody><tr><td>Nenhum aparelho inscrito.</td></tr></tbody>`;

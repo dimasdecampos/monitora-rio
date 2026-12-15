@@ -2886,9 +2886,10 @@ async function inscreverPush() {
   const dados = { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_bacia: BACIA };
   // sem segunda tentativa sem o nível: numa falha passageira ela voltava o aparelho para "todos os avisos"
   const opcoes = opcoesAvisos();
-  await pushRpc("monitora_inscrever", { ...dados, p_nivel: nivelAvisos(), p_previsao: querPrevisao() });
+  // p_origem: domínio desta página; cada domínio tem a sua inscrição, e a /admin mostra de onde veio cada uma
+  await pushRpc("monitora_inscrever", { ...dados, p_nivel: nivelAvisos(), p_previsao: querPrevisao(), p_origem: location.host });
   guardar("push-opcoes", opcoes);   // o que o banco confirmou (o robô filtra por isso)
-  guardar("push", true); guardar("push-sync", Date.now());
+  guardar("push", true); guardar("push-sync", Date.now()); guardar("push-origem", location.host);
 }
 async function cancelarPush() {
   guardar("push", false);
@@ -3028,7 +3029,7 @@ function configurarAvisos() {
   // e sempre que o nível escolhido não for o que o banco confirmou (a gravação falhou antes)
   const sincronizar = () => reconferir().then(() => {
     if (ler("avisos", false) && ler("push", false) && Notification.permission === "granted"
-      && (ler("push-opcoes", null) !== opcoesAvisos() || Date.now() - ler("push-sync", 0) > 864e5))
+      && (ler("push-opcoes", null) !== opcoesAvisos() || ler("push-origem", null) !== location.host || Date.now() - ler("push-sync", 0) > 864e5))
       return inscreverPush().then(dica);
   }).catch(() => {});
   sincronizar();
