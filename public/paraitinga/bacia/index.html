@@ -1,0 +1,1141 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bacia do Rio Paraitinga</title>
+<style>
+:root{
+  --tinta:#1d2b33; --tinta-2:#4b5d66; --linha:#dfe6ea; --fundo:#eef2f3; --card:#fff;
+  --normal:#2e9e5b; --atencao:#d9a400; --alerta:#ee8300; --emergencia:#df4a28; --transb:#9b1c4a;
+  --agua:#3f7fb3; --alagado:#74a9d6; --rep:#ff7a1a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--fundo);color:var(--tinta);
+  font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.app{position:relative;height:100vh;overflow:hidden}
+.cena{position:absolute;inset:0;overflow:hidden;background:#7f9e63;cursor:grab;touch-action:none}
+.cena.arrastando{cursor:grabbing}
+.zoom{position:absolute;z-index:3;right:404px;bottom:16px;display:flex;flex-direction:column;gap:6px;transition:right .25s}
+.sem-painel .zoom{right:16px}
+.zoom button{width:40px;height:40px;border:0;border-radius:12px;background:#fffffff0;color:var(--tinta);font:700 20px/1 system-ui,sans-serif;
+  box-shadow:0 2px 8px #0003;cursor:pointer}
+.zoom button:hover{background:#fff}
+.zoom button[data-z=reset]{font-size:17px;opacity:.45;pointer-events:none}
+.com-zoom .zoom button[data-z=reset]{opacity:1;pointer-events:auto}
+.dica-zoom{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;font-size:12px;color:#fff;background:#1d2b33b3;
+  padding:5px 11px;border-radius:999px;pointer-events:none;transition:opacity .6s}
+.com-zoom .dica-zoom,.mexeu .dica-zoom{opacity:0}
+canvas#cv{display:block;width:100%;height:100%}
+.selo{position:absolute;left:14px;top:14px;background:#1d2b33d9;color:#fff;font-size:12.5px;
+  padding:5px 10px;border-radius:999px;letter-spacing:.2px}
+.painel{position:absolute;top:12px;right:12px;bottom:12px;width:380px;overflow-y:auto;padding:18px 18px 28px;
+  background:rgba(247,249,250,.93);backdrop-filter:blur(8px);border:1px solid #ffffff80;border-radius:18px;
+  box-shadow:0 8px 30px rgba(0,0,0,.22);transition:transform .25s ease,opacity .25s}
+.sem-painel .painel{transform:translateX(calc(100% + 24px));opacity:0;pointer-events:none}
+.painel-btn{position:absolute;z-index:3;top:22px;right:404px;border:0;background:#1d2b33e6;color:#fff;font:inherit;font-size:13px;
+  font-weight:650;padding:7px 12px;border-radius:999px;cursor:pointer;box-shadow:0 2px 8px #0003;transition:right .25s}
+.sem-painel .painel-btn{right:14px}
+h1{font-size:20px;line-height:1.2;margin:0 0 6px}
+.sub{margin:0 0 14px;color:var(--tinta-2);font-size:14px}
+.card{background:var(--card);border:1px solid var(--linha);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--tinta-2);margin:0 0 8px;font-weight:650}
+.tempo{display:flex;align-items:center;gap:10px}
+.play{width:46px;height:46px;border-radius:50%;border:0;background:var(--tinta);color:#fff;font-size:18px;cursor:pointer;flex:none}
+.play:focus-visible,button:focus-visible{outline:3px solid #3f7fb3;outline-offset:2px}
+.relogio{font-weight:650;font-size:16px}
+.relogio small{display:block;font-weight:400;color:var(--tinta-2);font-size:12.5px}
+input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{flex:1;border:1px solid var(--linha);background:#fff;border-radius:10px;padding:7px 6px;
+  font:inherit;font-size:13px;cursor:pointer;color:var(--tinta)}
+.seg button[aria-pressed=true]{background:var(--tinta);color:#fff;border-color:var(--tinta)}
+.vel{display:flex;gap:6px;margin-left:auto}
+.linha-agora{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--tinta-2)}
+.linha-agora button{border:1px solid var(--linha);background:#fff;border-radius:8px;padding:3px 8px;font:inherit;font-size:12px;cursor:pointer}
+.vel button{border:1px solid var(--linha);background:#fff;border-radius:8px;padding:4px 7px;font:inherit;font-size:12px;cursor:pointer}
+.vel button[aria-pressed=true]{background:#e4ebef;font-weight:650}
+.chave{display:flex;align-items:flex-start;gap:10px;margin-top:12px;cursor:pointer;font-size:14px}
+.chave input{width:20px;height:20px;accent-color:var(--rep);margin-top:1px;flex:none}
+.chave small{display:block;color:var(--tinta-2);font-size:12.5px}
+.nivel-topo{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.nivel-val{font-size:38px;font-weight:750;letter-spacing:-.5px;line-height:1}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;color:#fff;font-weight:650;font-size:13px}
+.regua{position:relative;height:22px;border-radius:6px;margin:12px 0 4px;overflow:visible;
+  background:linear-gradient(90deg,var(--normal) 0 24%,var(--atencao) 24% 29%,var(--alerta) 29% 34%,var(--emergencia) 34% 39%,var(--transb) 39% 100%)}
+.regua .marca{position:absolute;top:-6px;width:4px;height:34px;background:var(--tinta);border-radius:2px;transform:translateX(-2px);transition:left .15s}
+.regua .prev{position:absolute;top:-3px;width:0;height:28px;border-left:2px dashed var(--tinta);opacity:.55;transition:left .15s}
+.regua .tick{position:absolute;top:24px;font-size:10px;color:var(--tinta-2);transform:translateX(-50%);white-space:nowrap}
+.regua .tick::before{content:"";position:absolute;left:50%;top:-6px;height:5px;border-left:1px solid #0006}
+.escala{height:0}
+.linhas{margin:8px 0 0;padding:0;list-style:none;font-size:13.5px}
+.linhas li{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-top:1px dashed var(--linha)}
+.linhas li:first-child{border-top:0}
+.linhas b{font-weight:650}
+.rep-dif{color:#b4530a;font-weight:650}
+.fase h3{margin:0 0 4px;font-size:16px}
+.fase p{margin:0;font-size:14px}
+#graf{width:100%;height:190px;display:block;cursor:pointer}
+.leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--tinta-2);margin-top:6px}
+.leg i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.legenda{display:grid;grid-template-columns:22px 1fr;gap:6px 8px;font-size:13px;align-items:center}
+.sw{width:20px;height:14px;border-radius:3px}
+.nota{font-size:12px;color:var(--tinta-2);margin-top:10px}
+@media (max-width:900px){
+  .app{height:auto;overflow:visible}
+  .cena{position:relative;height:68vh}
+  .painel{position:static;width:auto;border-radius:0;box-shadow:none;backdrop-filter:none;background:#f7f9fa}
+  .painel-btn{display:none}
+  .zoom{right:12px;bottom:12px}
+}
+</style>
+</head>
+<body>
+<main class="app">
+  <section class="cena" id="cena" aria-label="Mapa ilustrado da bacia do Rio Paraitinga">
+    <canvas id="cv"></canvas>
+    <div class="selo">Bacia do Rio Paraitinga · níveis reais das réguas (SP Águas) · ilustração fora de escala</div>
+    <div class="zoom" role="group" aria-label="Zoom do mapa">
+      <button data-z="in" aria-label="Aproximar">+</button>
+      <button data-z="out" aria-label="Afastar">−</button>
+      <button data-z="reset" aria-label="Ver a bacia inteira" title="Ver a bacia inteira">⤢</button>
+    </div>
+    <div class="dica-zoom">Role ou pince para dar zoom · arraste para mover</div>
+  </section>
+
+  <button class="painel-btn" id="painel-btn" aria-expanded="true">Esconder ›</button>
+  <aside class="painel">
+    <h1>Como a cheia chega a São Luiz do Paraitinga</h1>
+    <p class="sub">A bacia do Rio Paraitinga vista do alto, com o nível medido agora em cada régua. A chuva que cai nas cabeceiras leva horas para descer até a cidade. Aperte ▶ para rever as últimas 48 horas.</p>
+
+    <div class="card">
+      <div class="tempo">
+        <button class="play" id="play" aria-label="Rever as últimas 48 horas">▶</button>
+        <div class="relogio" id="relogio">—<small>carregando leituras</small></div>
+        <div class="vel" role="group" aria-label="Velocidade">
+          <button data-v="1" aria-pressed="false">1×</button>
+          <button data-v="2" aria-pressed="true">2×</button>
+          <button data-v="4" aria-pressed="false">4×</button>
+        </div>
+      </div>
+      <input type="range" id="t" min="0" max="48" step="0.05" value="48" aria-label="Hora (últimas 48 horas)">
+      <div class="linha-agora"><span>48 h atrás</span><button id="agora">Ir para agora</button></div>
+      <p class="nota" id="fonte">Carregando leituras…</p>
+    </div>
+
+    <div class="card">
+      <h2>Régua da Passarela (centro da cidade)</h2>
+      <div class="nivel-topo">
+        <span class="nivel-val" id="nv">0,45 m</span>
+        <span class="pill" id="st">Normal</span>
+      </div>
+      <div class="regua" id="regua" style="margin-bottom:22px"><div class="prev" id="prev"></div><div class="marca" id="marca"></div></div>
+      <div class="escala" id="escala"></div>
+      <ul class="linhas">
+        <li><span>6 horas antes</span><b id="em6">—</b></li>
+        <li><span>Máximo nas 48 h</span><b id="pico">—</b></li>
+        <li><span>Ribeirão do Chapéu (foz)</span><b class="rep-dif" id="dif">—</b></li>
+      </ul>
+    </div>
+
+    <div class="card fase">
+      <h2>O que as réguas mostram</h2>
+      <h3 id="fase-t">Carregando…</h3>
+      <p id="fase-p">Buscando as leituras.</p>
+    </div>
+
+    <div class="card">
+      <h2>Nível em cada régua nas últimas 48 h</h2>
+      <canvas id="graf"></canvas>
+      <div class="leg" id="leg"></div>
+      <div class="nota">Linhas tracejadas: cotas da Passarela (atenção, alerta, emergência, transbordamento). Toque no gráfico para ir até a hora.</div>
+    </div>
+
+    <div class="card">
+      <h2>Legenda</h2>
+      <div class="legenda">
+        <span class="sw" style="background:var(--agua)"></span><span>Água no leito do rio</span>
+        <span class="sw" style="background:var(--alagado)"></span><span>Água fora do leito (área alagada)</span>
+        <span class="sw" style="background:var(--rep)"></span><span>Chapéu acima da cota de atenção: pode represar o rio no centro</span>
+        <span class="sw" style="background:#5b6b74;border-radius:50%"></span><span>Régua de nível (a cor mostra a situação)</span>
+      </div>
+      <p class="nota">Níveis e chuva medidos pelas réguas da SP Águas (dados provisórios, podem ter falhas). A cor de cada régua segue as cotas oficiais dela. O mapa é uma ilustração fora de escala: a água desenhada fora do leito é uma aproximação feita a partir do nível das réguas, não um mapa de inundação. Traçado dos rios: OpenStreetMap (© colaboradores, ODbL), simplificado; o trecho entre a régua de Catuçaba e o início do Chapéu mapeado, e o caminho dentro da represa, são aproximados. Em emergência ligue para a Defesa Civil (199).</p>
+    </div>
+  </aside>
+</main>
+
+<script>
+"use strict";
+/* ============================================================
+   Ilustração da bacia do Rio Paraitinga com os níveis reais das réguas.
+   Terreno ilustrativo (relevo inventado) com vales escavados ao longo
+   dos rios; nível dos rios = leituras reais das réguas, interpoladas
+   ao longo do rio; o Chapéu alto aparece como possível represamento.
+   ============================================================ */
+const $ = s => document.querySelector(s);
+const cv = $('#cv'), ctx = cv.getContext('2d');
+const AX = 1.25;            // largura do mapa (oeste-leste) em unidades do mundo; norte-sul = 1
+const EXAG = 30;            // metros de terreno por metro de régua (exagero vertical da água)
+
+/* ---------- ruído ---------- */
+function hash(i, j){ let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+const sm = t => t * t * (3 - 2 * t);
+function vnoise(x, y){ const i = Math.floor(x), j = Math.floor(y), fx = sm(x - i), fy = sm(y - j);
+  const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy; }
+function fbm(x, y){ let s = 0, a = .5, f = 1; for (let k = 0; k < 5; k++){ s += a * vnoise(x * f, y * f); f *= 2.03; a *= .5; } return s / .97; }
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const smooth = (a, b, x) => sm(clamp((x - a) / (b - a), 0, 1));
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/* ---------- relevo de fundo (morros) ---------- */
+function morros(u, v){
+  const n = fbm(u * 5.2 + 3.1, v * 5.2 + 7.7);
+  let h = 830 + 520 * smooth(.1, 1.1, v * .75 + u * .45) + 560 * (n - .38);
+  const bo = BOCAINA(); h += 480 * Math.exp(-(((u - bo[0]) / .15) ** 2 + ((v - bo[1]) / .16) ** 2));   // Serra da Bocaina
+  h += 380 * Math.exp(-(((u - .92) / .16) ** 2 + ((v - .26) / .16) ** 2));   // Serra do Mar
+  h += 160 * Math.exp(-(((u - .10) / .14) ** 2 + ((v - .70) / .2) ** 2));
+  return h;
+}
+
+/* ---------- rios: traçados do OpenStreetMap (© colaboradores do OpenStreetMap, ODbL), simplificados ----------
+   coordenadas do mapa: u (oeste→leste) e v (sul→norte), calculadas a partir de latitude/longitude */
+const GEO = {"main":[[-22.74236,-44.70159],[-22.74333,-44.7005],[-22.74615,-44.70334],[-22.75044,-44.70421],[-22.75596,-44.70302],[-22.75471,-44.69927],[-22.75803,-44.70027],[-22.7586,-44.70414],[-22.76357,-44.70777],[-22.76303,-44.70983],[-22.76627,-44.71246],[-22.77101,-44.70193],[-22.77527,-44.70219],[-22.77914,-44.69995],[-22.78577,-44.70291],[-22.78457,-44.708],[-22.79392,-44.70964],[-22.80117,-44.70709],[-22.80021,-44.70552],[-22.80231,-44.70434],[-22.80566,-44.70698],[-22.80655,-44.70442],[-22.80853,-44.70449],[-22.80929,-44.71049],[-22.81179,-44.71285],[-22.82429,-44.72235],[-22.82752,-44.71964],[-22.83376,-44.72464],[-22.8355,-44.73696],[-22.8385,-44.74215],[-22.84988,-44.75297],[-22.85434,-44.76129],[-22.85367,-44.76258],[-22.85815,-44.76733],[-22.85743,-44.76945],[-22.86245,-44.77498],[-22.8623,-44.77708],[-22.86577,-44.77742],[-22.86258,-44.78307],[-22.8645,-44.78747],[-22.86461,-44.79073],[-22.86265,-44.79158],[-22.86452,-44.79571],[-22.86202,-44.79759],[-22.86109,-44.80118],[-22.85694,-44.8015],[-22.8562,-44.80392],[-22.85649,-44.80668],[-22.85876,-44.80623],[-22.85909,-44.80955],[-22.86276,-44.81526],[-22.86522,-44.81568],[-22.86545,-44.81825],[-22.85849,-44.82224],[-22.85833,-44.82495],[-22.86258,-44.83337],[-22.86325,-44.83836],[-22.87187,-44.84734],[-22.87035,-44.84743],[-22.86886,-44.85513],[-22.87163,-44.85607],[-22.87156,-44.85831],[-22.87328,-44.85727],[-22.87285,-44.85993],[-22.87922,-44.86389],[-22.87851,-44.86748],[-22.88105,-44.86844],[-22.88105,-44.87166],[-22.8827,-44.87249],[-22.88384,-44.87094],[-22.88568,-44.87666],[-22.89007,-44.88089],[-22.89062,-44.88439],[-22.88629,-44.88269],[-22.8858,-44.88558],[-22.89154,-44.89436],[-22.88893,-44.89702],[-22.89108,-44.89846],[-22.89349,-44.89646],[-22.89685,-44.90753],[-22.89594,-44.90879],[-22.89259,-44.90704],[-22.88967,-44.9101],[-22.88962,-44.90838],[-22.88799,-44.90834],[-22.88512,-44.91026],[-22.89021,-44.91383],[-22.8913,-44.91652],[-22.89006,-44.9178],[-22.89317,-44.92046],[-22.89104,-44.92153],[-22.89268,-44.9247],[-22.89122,-44.92797],[-22.89319,-44.93025],[-22.89677,-44.92973],[-22.89696,-44.93319],[-22.90317,-44.93566],[-22.90247,-44.93757],[-22.90582,-44.9428],[-22.904,-44.94726],[-22.90766,-44.94599],[-22.91328,-44.94715],[-22.91308,-44.95211],[-22.91586,-44.9582],[-22.9101,-44.95901],[-22.90794,-44.96298],[-22.90503,-44.96171],[-22.91415,-44.96919],[-22.91479,-44.9753],[-22.91319,-44.98054],[-22.91806,-44.98262],[-22.92325,-44.98101],[-22.92379,-44.98345],[-22.93617,-44.98803],[-22.9368,-44.99059],[-22.94095,-44.9894],[-22.94196,-44.99352],[-22.94794,-44.99433],[-22.94935,-44.99818],[-22.95381,-44.99721],[-22.95598,-44.99824],[-22.95495,-45.00045],[-22.95871,-45.00117],[-22.95829,-45.0032],[-22.96088,-45.00167],[-22.96691,-45.00715],[-22.96956,-45.00725],[-22.97139,-45.0119],[-22.96933,-45.0112],[-22.9703,-45.01502],[-22.96837,-45.01679],[-22.96865,-45.02034],[-22.96596,-45.02249],[-22.97204,-45.02563],[-22.9738,-45.0239],[-22.97749,-45.02525],[-22.97892,-45.02418],[-22.98285,-45.03008],[-22.98199,-45.03215],[-22.987,-45.03348],[-22.98937,-45.03737],[-22.99245,-45.03717],[-22.9956,-45.0456],[-22.99472,-45.04642],[-22.99791,-45.04941],[-22.99765,-45.05285],[-22.99872,-45.05235],[-23.0007,-45.05793],[-23.00422,-45.05711],[-23.00613,-45.06236],[-22.99873,-45.06959],[-23.00675,-45.07323],[-23.00597,-45.07655],[-23.00853,-45.07873],[-23.0097,-45.0853],[-23.01094,-45.08375],[-23.01148,-45.08708],[-23.01424,-45.08787],[-23.02,-45.08506],[-23.02081,-45.08897],[-23.02324,-45.08619],[-23.02563,-45.0892],[-23.02821,-45.08631],[-23.03164,-45.08657],[-23.03169,-45.08997],[-23.03476,-45.08951],[-23.03348,-45.09074],[-23.03563,-45.09345],[-23.03726,-45.09275],[-23.04048,-45.09579],[-23.04537,-45.09479],[-23.05148,-45.0966],[-23.05226,-45.09855],[-23.04855,-45.09764],[-23.04679,-45.1066],[-23.05005,-45.10594],[-23.05036,-45.10869],[-23.04756,-45.11077],[-23.052,-45.11371],[-23.05287,-45.11713],[-23.05578,-45.11645],[-23.05535,-45.12179],[-23.05772,-45.13062],[-23.0622,-45.13768],[-23.06932,-45.13982],[-23.07089,-45.13555],[-23.07575,-45.13682],[-23.07805,-45.13118],[-23.08043,-45.12993],[-23.07992,-45.12814],[-23.08219,-45.12677],[-23.08304,-45.13147],[-23.08863,-45.13473],[-23.09277,-45.13504],[-23.09541,-45.13933],[-23.09947,-45.13841],[-23.10009,-45.14052],[-23.09752,-45.14563],[-23.10214,-45.1468],[-23.10194,-45.15081],[-23.10379,-45.15233],[-23.10678,-45.14619],[-23.11109,-45.14377],[-23.11308,-45.15139],[-23.11506,-45.15128],[-23.11645,-45.15689],[-23.1192,-45.15866],[-23.12242,-45.15692],[-23.12673,-45.16018],[-23.12775,-45.15777],[-23.1297,-45.15822],[-23.12978,-45.15556],[-23.13532,-45.15551],[-23.13791,-45.16383],[-23.14106,-45.16287],[-23.14228,-45.16537],[-23.13928,-45.16629],[-23.13965,-45.17169],[-23.1464,-45.17554],[-23.14153,-45.17614],[-23.14239,-45.17863],[-23.13928,-45.18253],[-23.14108,-45.18396],[-23.14465,-45.18323],[-23.14272,-45.19097],[-23.13554,-45.18588],[-23.13025,-45.19118],[-23.12671,-45.19041],[-23.12922,-45.19351],[-23.12769,-45.19722],[-23.13158,-45.19922],[-23.13337,-45.20454],[-23.13621,-45.20595],[-23.13698,-45.20349],[-23.14138,-45.20625],[-23.1411,-45.20816],[-23.13979,-45.20749],[-23.14185,-45.21355],[-23.1469,-45.21347],[-23.14738,-45.21878],[-23.15191,-45.22367],[-23.15327,-45.22912],[-23.15674,-45.22991],[-23.16122,-45.23526],[-23.1635,-45.23505],[-23.16341,-45.23719],[-23.1669,-45.23751],[-23.16652,-45.24009],[-23.16822,-45.24159],[-23.16506,-45.2483],[-23.16799,-45.24996],[-23.16787,-45.25214],[-23.17185,-45.25314],[-23.17332,-45.25683],[-23.16911,-45.26084],[-23.17003,-45.26278],[-23.16744,-45.26719],[-23.17124,-45.2697],[-23.17107,-45.27344],[-23.18145,-45.28261],[-23.18399,-45.27302],[-23.18629,-45.27234],[-23.18685,-45.27575],[-23.18981,-45.27671],[-23.18968,-45.27949],[-23.19225,-45.28077],[-23.19216,-45.28392],[-23.19486,-45.28701],[-23.19755,-45.28601],[-23.19786,-45.28079],[-23.19959,-45.28138],[-23.2015,-45.27606],[-23.20699,-45.27402],[-23.20592,-45.27838],[-23.2022,-45.2816],[-23.20963,-45.28603],[-23.20995,-45.28926],[-23.20816,-45.29093],[-23.21374,-45.29325],[-23.21076,-45.29412],[-23.21381,-45.29947],[-23.21897,-45.29835],[-23.22038,-45.29985],[-23.21638,-45.30468],[-23.22141,-45.31213],[-23.2281,-45.30832],[-23.23238,-45.31009],[-23.23584,-45.3053],[-23.24266,-45.30592],[-23.2416,-45.30877],[-23.24303,-45.31234],[-23.24029,-45.31384],[-23.24188,-45.31766],[-23.23721,-45.31914],[-23.23597,-45.32113],[-23.23694,-45.32444],[-23.23431,-45.32409],[-23.22873,-45.3281],[-23.23122,-45.33364],[-23.22553,-45.33381],[-23.22222,-45.33583],[-23.22227,-45.33902],[-23.22538,-45.33934],[-23.22616,-45.34146],[-23.22283,-45.34697],[-23.22674,-45.34899],[-23.22791,-45.34642],[-23.23131,-45.34556],[-23.23263,-45.34862],[-23.23116,-45.34997],[-23.23244,-45.35228],[-23.23124,-45.35485],[-23.23337,-45.35713],[-23.23855,-45.35332],[-23.24073,-45.35643],[-23.25365,-45.3479],[-23.25592,-45.35128],[-23.25872,-45.35039],[-23.25713,-45.35473],[-23.25929,-45.35952],[-23.26247,-45.35951],[-23.26489,-45.36875],[-23.2637,-45.37164],[-23.26636,-45.37787],[-23.27163,-45.37297],[-23.27316,-45.37749],[-23.27868,-45.37584],[-23.28884,-45.38197],[-23.28466,-45.38832],[-23.28431,-45.39257],[-23.27946,-45.39361],[-23.27676,-45.39769],[-23.27766,-45.40291],[-23.28071,-45.4051],[-23.28073,-45.40956],[-23.27925,-45.41077],[-23.28073,-45.41144],[-23.28021,-45.41291],[-23.28361,-45.41384],[-23.28496,-45.41042],[-23.28709,-45.41083],[-23.2871,-45.41711],[-23.2891,-45.41818],[-23.29304,-45.42676],[-23.29308,-45.43404],[-23.29508,-45.43032],[-23.29775,-45.43249],[-23.30535,-45.43179],[-23.30769,-45.43514],[-23.30253,-45.44018],[-23.29632,-45.44076],[-23.29164,-45.44487],[-23.29884,-45.45653],[-23.30096,-45.45556],[-23.29863,-45.45319],[-23.30284,-45.45362],[-23.30434,-45.45172],[-23.3125,-45.44975],[-23.3124,-45.45218],[-23.30619,-45.45739],[-23.30416,-45.45672],[-23.30579,-45.46325],[-23.30343,-45.46542],[-23.3048,-45.4687],[-23.31848,-45.46757],[-23.3219,-45.464],[-23.32457,-45.46419],[-23.32588,-45.46145],[-23.32958,-45.46597],[-23.32558,-45.47295],[-23.31779,-45.47665],[-23.31492,-45.48013],[-23.31678,-45.48327],[-23.31545,-45.48624],[-23.3174,-45.49155],[-23.31564,-45.49511],[-23.32515,-45.49638],[-23.32655,-45.50114],[-23.32052,-45.5079],[-23.31674,-45.50782],[-23.31644,-45.51134],[-23.32517,-45.5135],[-23.32547,-45.51745],[-23.32734,-45.51921],[-23.33089,-45.51702],[-23.33307,-45.51846],[-23.33361,-45.52537],[-23.33016,-45.52745],[-23.32681,-45.53397],[-23.33471,-45.54091],[-23.33891,-45.54957],[-23.33288,-45.55586],[-23.33369,-45.56123],[-23.33166,-45.56329],[-23.33241,-45.56611],[-23.34414,-45.56562],[-23.34167,-45.57455],[-23.34855,-45.57642],[-23.35328,-45.57509],[-23.3529,-45.57886],[-23.34449,-45.58416],[-23.3466,-45.58904],[-23.36598,-45.59412],[-23.35607,-45.60858],[-23.36397,-45.61373],[-23.37611,-45.61689],[-23.38265,-45.62169],[-23.39009,-45.62169],[-23.38704,-45.61719],[-23.39084,-45.60991],[-23.39838,-45.60223],[-23.4096,-45.59957],[-23.462,-45.69],[-23.5303,-45.8317]],"confl":[-23.4096,-45.59957],"jacui":[[-23.01903,-44.94275],[-23.02047,-44.94854],[-23.02332,-44.94996],[-23.02422,-44.95688],[-23.02179,-44.95799],[-23.02355,-44.9589],[-23.02379,-44.96211],[-23.02694,-44.96338],[-23.02394,-44.97206],[-23.02613,-44.97357],[-23.02936,-44.98087],[-23.02711,-44.98171],[-23.02671,-44.98498],[-23.03289,-44.98953],[-23.03023,-44.99501],[-23.03438,-45.00559],[-23.03629,-45.00598],[-23.03717,-45.00863],[-23.03921,-45.00672],[-23.03949,-45.01028],[-23.04424,-45.01926],[-23.04724,-45.01717],[-23.04737,-45.0249],[-23.05272,-45.03023],[-23.05353,-45.0367],[-23.05684,-45.03741],[-23.053,-45.03851],[-23.05223,-45.04447],[-23.05722,-45.0531],[-23.05744,-45.05809],[-23.06241,-45.06114],[-23.06741,-45.05742],[-23.06983,-45.06082],[-23.06765,-45.06374],[-23.06993,-45.06855],[-23.06776,-45.0731],[-23.06939,-45.07428],[-23.06635,-45.08128],[-23.0681,-45.0838],[-23.07067,-45.08131],[-23.07372,-45.0825],[-23.07474,-45.0799],[-23.07692,-45.08198],[-23.07719,-45.07918],[-23.0804,-45.08075],[-23.08056,-45.08375],[-23.08284,-45.08563],[-23.08179,-45.08716],[-23.08596,-45.09373],[-23.08716,-45.09345],[-23.08825,-45.09745],[-23.08459,-45.10084],[-23.08759,-45.1019],[-23.08954,-45.10783],[-23.08838,-45.10894],[-23.08701,-45.10632],[-23.08581,-45.1078],[-23.08755,-45.11019],[-23.08395,-45.11334],[-23.08365,-45.11779],[-23.08822,-45.12243],[-23.08685,-45.12336],[-23.0884,-45.12611],[-23.08518,-45.12977],[-23.08306,-45.1285]],"chapeu":[[-23.2059,-45.1871],[-23.2436,-45.20164],[-23.25167,-45.21279],[-23.25414,-45.21252],[-23.2568,-45.2192],[-23.25515,-45.22673],[-23.25953,-45.23158],[-23.26218,-45.23062],[-23.26114,-45.23481],[-23.26263,-45.23822],[-23.2611,-45.24391],[-23.2559,-45.24415],[-23.25432,-45.26482],[-23.25128,-45.26296],[-23.2469,-45.2689],[-23.24969,-45.27345],[-23.25336,-45.27537],[-23.25281,-45.27723],[-23.24951,-45.27736],[-23.24799,-45.28126],[-23.24948,-45.28749],[-23.25411,-45.28903],[-23.25316,-45.30012],[-23.25202,-45.3007],[-23.25,-45.29786],[-23.24828,-45.29906],[-23.24788,-45.30588],[-23.24654,-45.30694],[-23.25095,-45.3137],[-23.24721,-45.31393],[-23.24603,-45.31919],[-23.24173,-45.31777]],"paraibuna":[[-23.26906,-45.033],[-23.27264,-45.03158],[-23.2771,-45.03713],[-23.27906,-45.04296],[-23.28418,-45.04304],[-23.28433,-45.04691],[-23.28249,-45.04862],[-23.28637,-45.05342],[-23.28272,-45.05496],[-23.2826,-45.05756],[-23.28812,-45.05748],[-23.29071,-45.06171],[-23.28897,-45.06575],[-23.29242,-45.06649],[-23.29225,-45.06952],[-23.29511,-45.06963],[-23.2998,-45.07664],[-23.29578,-45.07838],[-23.2974,-45.07929],[-23.2962,-45.08207],[-23.29783,-45.0838],[-23.29447,-45.09131],[-23.29417,-45.09884],[-23.29872,-45.10165],[-23.30377,-45.09935],[-23.30438,-45.10392],[-23.30195,-45.10744],[-23.30529,-45.11201],[-23.31041,-45.11102],[-23.30747,-45.11512],[-23.30966,-45.11961],[-23.31281,-45.12036],[-23.3137,-45.12662],[-23.3216,-45.13207],[-23.32584,-45.13222],[-23.33047,-45.14428],[-23.33301,-45.14415],[-23.33799,-45.14789],[-23.33644,-45.15319],[-23.34416,-45.15624],[-23.34548,-45.1586],[-23.34978,-45.15727],[-23.3522,-45.15924],[-23.35342,-45.16578],[-23.35628,-45.16806],[-23.35731,-45.17351],[-23.36136,-45.17184],[-23.36634,-45.17544],[-23.37064,-45.17441],[-23.37381,-45.17819],[-23.37647,-45.17735],[-23.38299,-45.17995],[-23.38224,-45.18286],[-23.37828,-45.18578],[-23.37783,-45.18877],[-23.37182,-45.19173],[-23.36995,-45.19545],[-23.36414,-45.19741],[-23.3615,-45.20306],[-23.35754,-45.20368],[-23.35466,-45.20776],[-23.35612,-45.20992],[-23.35846,-45.20773],[-23.36169,-45.21342],[-23.3677,-45.2126],[-23.36993,-45.21666],[-23.37235,-45.21722],[-23.37367,-45.21477],[-23.37529,-45.22035],[-23.37121,-45.22284],[-23.37531,-45.22803],[-23.37533,-45.22999],[-23.37288,-45.23039],[-23.37542,-45.23812],[-23.37824,-45.23732],[-23.37854,-45.23479],[-23.38507,-45.23535],[-23.38531,-45.23735],[-23.38303,-45.23825],[-23.38669,-45.24292],[-23.38574,-45.24829],[-23.37505,-45.25301],[-23.38102,-45.26037],[-23.3782,-45.26423],[-23.38027,-45.26835],[-23.37832,-45.27151],[-23.38194,-45.27138],[-23.3831,-45.27625],[-23.38767,-45.27322],[-23.39218,-45.27346],[-23.39671,-45.27814],[-23.4094,-45.28028],[-23.40995,-45.28625],[-23.41341,-45.28502],[-23.41601,-45.28833],[-23.42269,-45.28936],[-23.42676,-45.28947],[-23.42765,-45.28803],[-23.42844,-45.29093],[-23.44413,-45.29496],[-23.44615,-45.29041],[-23.45478,-45.28775],[-23.45767,-45.28277],[-23.46035,-45.28352],[-23.46222,-45.29351],[-23.45571,-45.29581],[-23.45736,-45.30377],[-23.45663,-45.30561],[-23.45295,-45.30467],[-23.45248,-45.30759],[-23.45378,-45.31284],[-23.45964,-45.31411],[-23.46179,-45.32168],[-23.45586,-45.31829],[-23.45574,-45.32475],[-23.45299,-45.32475],[-23.4495,-45.33009],[-23.45118,-45.33574],[-23.44919,-45.33667],[-23.45006,-45.34053],[-23.44745,-45.34148],[-23.44599,-45.34907],[-23.44709,-45.3504],[-23.44928,-45.34871],[-23.4639,-45.35193],[-23.46469,-45.35643],[-23.46804,-45.35937],[-23.47701,-45.3539],[-23.48309,-45.35699],[-23.47784,-45.36457],[-23.47886,-45.36725],[-23.48358,-45.36555],[-23.48219,-45.36948],[-23.4738,-45.37544],[-23.47323,-45.37879],[-23.47083,-45.37997],[-23.46786,-45.37733],[-23.46426,-45.37725],[-23.46331,-45.38195],[-23.46865,-45.38222],[-23.47056,-45.38802],[-23.46597,-45.38974],[-23.46426,-45.39334],[-23.45719,-45.39173],[-23.45646,-45.40173],[-23.44351,-45.40308],[-23.43886,-45.40976],[-23.43294,-45.40913],[-23.42786,-45.41197],[-23.42796,-45.42081],[-23.43075,-45.42551],[-23.42792,-45.43284],[-23.42798,-45.43819],[-23.42526,-45.44336],[-23.42538,-45.44896],[-23.41602,-45.45147],[-23.41297,-45.46091],[-23.40789,-45.46192],[-23.40429,-45.45891],[-23.39466,-45.46151],[-23.39919,-45.47986],[-23.39519,-45.48162],[-23.38753,-45.47992],[-23.38538,-45.48359],[-23.3855,-45.48857],[-23.3922,-45.49299],[-23.39824,-45.49395],[-23.39753,-45.49926],[-23.39338,-45.50018],[-23.39584,-45.50436],[-23.39493,-45.5246],[-23.40092,-45.52842],[-23.39998,-45.53687],[-23.40194,-45.53891],[-23.40092,-45.54211],[-23.40196,-45.54906],[-23.40427,-45.55196],[-23.40588,-45.56685],[-23.41199,-45.56333],[-23.41711,-45.56421],[-23.41931,-45.58107],[-23.41589,-45.58751],[-23.40892,-45.58727],[-23.40797,-45.58966],[-23.4096,-45.59957]]};
+const LAT0 = -23.2227, LON0 = -45.3121, KGEO = 1.35, COSLAT = Math.cos(23.2 * Math.PI / 180);   // projeção local, centrada na Passarela
+const geo0 = (lat, lon) => [(lon - LON0) * COSLAT * KGEO / AX + .335, (lat - LAT0) * KGEO + .235];
+/* "lente": amplia o miolo, onde ficam as réguas (Cunha → São Luiz), e comprime as pontas, onde só há curvas de rio.
+   Não é um mapa em escala: as distâncias são deformadas de propósito para caber a informação. */
+const LENTE = {c: geo0(-23.146, -45.189), sig: .30, perto: 1.6, longe: .75};
+const geo = (lat, lon) => {
+  const [u, v] = geo0(lat, lon), X = (u - LENTE.c[0]) * AX, Y = v - LENTE.c[1], r = Math.hypot(X, Y);
+  if (r < 1e-9) return [u, v];
+  const k = LENTE.longe, a = (LENTE.perto - LENTE.longe) * LENTE.sig * .8862;    // ∫ da ampliação: k·r + a·erf(r/σ)
+  const rr = k * r + a * erf(r / LENTE.sig), f = rr / r;
+  return [LENTE.c[0] + X * f / AX, LENTE.c[1] + Y * f];
+};
+function erf(x){ const s = x < 0 ? -1 : 1; x = Math.abs(x); const t = 1 / (1 + .3275911 * x);
+  return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-x * x)); }
+let _bo = null; const BOCAINA = () => _bo ??= geo(-22.80, -44.72);
+const ptsGeo = a => a.map(([la, lo]) => geo(la, lo));
+const RIOS = [
+  {id:'main', nome:'Rio Paraitinga', w:1, cfk:1, mean:0, grp:'m', pts:ptsGeo(GEO.main)},
+  {id:'jacui', nome:'Rio Jacuí', w:.72, cfk:0, mean:0, grp:'m', join:'main', src:1480, pts:ptsGeo(GEO.jacui)},
+  {id:'chapeu', nome:'Ribeirão do Chapéu', w:.78, cfk:1, mean:0, grp:'c', join:'main', src:1180, pts:ptsGeo(GEO.chapeu)},
+  {id:'paraibuna', nome:'Rio Paraibuna', w:.95, cfk:0, mean:0, grp:'m', join:'main', src:900, pts:ptsGeo(GEO.paraibuna)},
+];
+const RIO = Object.fromEntries(RIOS.map(r => [r.id, r]));
+
+function densificar(R){
+  const p = R.pts, n = p.length, out = [];
+  for (let i = 0; i < n - 1; i++){
+    const p0 = p[Math.max(0, i - 1)], p1 = p[i], p2 = p[i + 1], p3 = p[Math.min(n - 1, i + 2)];
+    const len = Math.hypot((p2[0] - p1[0]) * AX, p2[1] - p1[1]);
+    const m = Math.max(5, Math.ceil(len / .0015));
+    const nx = -(p2[1] - p1[1]), ny = (p2[0] - p1[0]), nl = Math.hypot(nx, ny) || 1;
+    for (let k = 0; k < m; k++){
+      const t = k / m, t2 = t * t, t3 = t2 * t;
+      const cr = c => .5 * (2 * p1[c] + (-p0[c] + p2[c]) * t + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t2 + (-p0[c] + 3 * p1[c] - 3 * p2[c] + p3[c]) * t3);
+      const off = R.mean * Math.sin(Math.PI * t) * Math.sin(Math.PI * 2 * t + i * 1.7) * (i % 2 ? 1 : -1);
+      out.push([cr(0) + nx / nl * off, cr(1) + ny / nl * off]);
+    }
+  }
+  out.push(p[n - 1]);
+  R.P = out; R.n = out.length;
+  R.X = new Float32Array(R.n); R.Y = new Float32Array(R.n); R.s = new Float32Array(R.n);
+  let acc = 0;
+  for (let k = 0; k < R.n; k++){
+    R.X[k] = out[k][0] * AX; R.Y[k] = out[k][1];
+    if (k) acc += Math.hypot(R.X[k] - R.X[k - 1], R.Y[k] - R.Y[k - 1]);
+    R.s[k] = acc;
+  }
+  R.len = acc; for (let k = 0; k < R.n; k++) R.s[k] /= acc;
+}
+RIOS.forEach(densificar);
+
+function pertoNoRio(R, u, v){ // distância e posição s do ponto mais próximo no rio R
+  const X = u * AX, Y = v; let best = 1e9, bs = 0;
+  for (let k = 0; k < R.n - 1; k++){
+    const ax = R.X[k], ay = R.Y[k], dx = R.X[k + 1] - ax, dy = R.Y[k + 1] - ay;
+    let tt = ((X - ax) * dx + (Y - ay) * dy) / (dx * dx + dy * dy || 1e-9);
+    tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+    const px = ax + tt * dx - X, py = ay + tt * dy - Y, dd = px * px + py * py;
+    if (dd < best){ best = dd; bs = R.s[k] + (R.s[k + 1] - R.s[k]) * tt; }
+  }
+  return [Math.sqrt(best), bs];
+}
+function pertoRapido(R, u, v){ // igual a pertoNoRio, mas procura primeiro de 8 em 8 pontos
+  const X = u * AX, Y = v; let bk = 0, bd = 1e9;
+  const passo = R.passo ??= clamp(Math.round(R.n / 150), 4, 40);
+  for (let k = 0; k < R.n; k += passo){ const dx = R.X[k] - X, dy = R.Y[k] - Y, dd = dx * dx + dy * dy; if (dd < bd){ bd = dd; bk = k; } }
+  let best = 1e9, bs = 0;
+  for (let k = Math.max(0, bk - 2 * passo); k < Math.min(R.n - 1, bk + 2 * passo); k++){
+    const ax = R.X[k], ay = R.Y[k], dx = R.X[k + 1] - ax, dy = R.Y[k + 1] - ay;
+    let tt = ((X - ax) * dx + (Y - ay) * dy) / (dx * dx + dy * dy || 1e-9);
+    tt = tt < 0 ? 0 : tt > 1 ? 1 : tt;
+    const px = ax + tt * dx - X, py = ay + tt * dy - Y, dd = px * px + py * py;
+    if (dd < best){ best = dd; bs = R.s[k] + (R.s[k + 1] - R.s[k]) * tt; }
+  }
+  return [Math.sqrt(best), bs];
+}
+function pontoNoRio(R, s){ // u,v no rio para a posição s
+  let k = 0; while (k < R.n - 2 && R.s[k + 1] < s) k++;
+  const t = clamp((s - R.s[k]) / ((R.s[k + 1] - R.s[k]) || 1), 0, 1);
+  return [lerp(R.P[k][0], R.P[k + 1][0], t), lerp(R.P[k][1], R.P[k + 1][1], t)];
+}
+
+/* leito (altitude) ao longo de cada rio */
+const CONFL = geo(...GEO.confl);
+RIO.main.sCore = pertoNoRio(RIO.main, CONFL[0], CONFL[1])[1];   // encontro com o Paraibuna; dali o rio segue pela represa
+RIO.main.bed = s => { const q = s / RIO.main.sCore; return q <= 1 ? 700 + 960 * (1 - q) ** 1.8 : 700 - 50 * (q - 1); };
+RIO.main.lago = (s, u, v) => { const d = (s - RIO.main.sCore) * RIO.main.len; return (.04 + .05 * smooth(0, .3, d)) * smooth(-.15, -.02, d) * (.62 + .7 * fbm(u * 9 + 4, v * 9 + 1)); };
+RIO.paraibuna.lago = (s, u, v) => { const d = (s - 1) * RIO.paraibuna.len; return .05 * smooth(-.2, -.02, d) * (.62 + .7 * fbm(u * 9 + 11, v * 9 + 5)); };
+for (const R of RIOS){
+  if (!R.join) continue;
+  const pai = RIO[R.join], fim = R.pts[R.pts.length - 1];
+  R.sJoin = pertoNoRio(pai, fim[0], fim[1])[1];
+}
+// ordem: afluentes do principal antes dos afluentes dos afluentes
+for (const id of ['jacui', 'chapeu', 'paraibuna']){
+  const R = RIO[id], pai = RIO[R.join];
+  const foz = pai.bed(R.sJoin), nasc = Math.max(R.src || morros(R.pts[0][0], R.pts[0][1]) - 40, foz + 120);
+  R.bed = s => foz + (nasc - foz) * (1 - s) ** 1.5;
+}
+
+/* ---------- réguas (estações) ---------- */
+const EST = [
+  {cod:'sp818',   curto:'Cunha',          nome:'Cunha — Estrada de Cunha',    rio:'main',   ll:[-22.9951,-45.0439]},
+  {cod:'sp820',   curto:'Jacuí',          nome:'Rio Jacuí — foz',             rio:'jacui',  ll:[-23.0884,-45.0972]},
+  {cod:'sp35402', curto:'Lagoinha',       nome:'Lagoinha — jusante do Jacuí', rio:'main',   ll:[-23.0873,-45.134]},
+  {cod:'sp662',   curto:'Barro Vermelho', nome:'Lagoinha — Barro Vermelho',   rio:'main',   ll:[-23.1391,-45.167]},
+  {cod:'sp35388', curto:'Est. do Ribeira',nome:'Estrada do Ribeira',          rio:'main',   ll:[-23.1792,-45.2815]},
+  {cod:'sp664',   curto:'Passarela',      nome:'Passarela (centro)',          rio:'main',   ll:[-23.2227,-45.3121], cidade:true},
+  {cod:'sp35413', curto:'Catuçaba',       nome:'Chapéu — Catuçaba',           rio:'chapeu', ll:[-23.2059,-45.1871]},
+  {cod:'sp489',   curto:'Chapéu',         nome:'Ribeirão do Chapéu (foz)',    rio:'chapeu', ll:[-23.249,-45.2853]},
+];
+for (const e of EST) e.uv = geo(...e.ll);
+for (const e of EST){ e.R = RIO[e.rio]; e.s = pertoNoRio(e.R, e.uv[0], e.uv[1])[1]; }
+const E = Object.fromEntries(EST.map(e => [e.cod, e]));
+
+/* ---------- níveis reais das réguas (SP Águas) ----------
+   t = horas desde o início da janela (0 = 48 h atrás, 48 = agora) */
+const BASE = .45, JANELA = 48;
+let T0 = Date.now() - JANELA * 36e5;
+const LEIT = {};          // cod -> {ms: [], cm: [], chuva: [[ms, mm]]}
+const NORMAL = {};        // cod -> nível típico (cm): mediana dos últimos 60 dias
+let ultimaLeitura = null, fonteDados = '', carregando = true;
+const msDe = tt => T0 + tt * 36e5;
+function leituraCm(cod, tt){
+  const L = LEIT[cod]; if (!L || !L.ms.length) return null;
+  const x = msDe(tt), a = L.ms; let lo = 0, hi = a.length - 1;
+  if (x < a[0] - 3 * 36e5 || x > a[hi] + 3 * 36e5) return null;
+  if (x <= a[0]) return L.cm[0];
+  if (x >= a[hi]) return L.cm[hi];
+  while (hi - lo > 1){ const m = (lo + hi) >> 1; if (a[m] <= x) lo = m; else hi = m; }
+  if (a[hi] - a[lo] > 4 * 36e5) return null;
+  return lerp(L.cm[lo], L.cm[hi], (x - a[lo]) / (a[hi] - a[lo]));
+}
+const leituraM = (e, tt) => { const c = leituraCm(e.cod, tt); return c == null ? null : c / 100; };
+function chuvaHora(cod, tt){
+  const L = LEIT[cod]; if (!L) return 0;
+  const x = msDe(tt); let s = 0;
+  for (const [m, mm] of L.chuva) if (m > x - 36e5 && m <= x) s += mm;
+  return s;
+}
+
+/* nível de cada régua levado para o "mundo" do desenho: na Passarela é o próprio nível (m);
+   nas outras, 0 = nível típico e a margem do desenho = cota de transbordamento da régua */
+function estagioEst(e, tt){
+  const cm = leituraCm(e.cod, tt); if (cm == null) return null;
+  if (e.cidade) return cm / 100;
+  const nor = NORMAL[e.cod] ?? cm, ext = e.extCm ?? nor + 300;
+  if (e.banco == null){
+    const cf = Math.exp(-((((e.uv[0] - .33) * AX) ** 2 + (e.uv[1] - .225) ** 2) / .11 ** 2)) * e.R.cfk;
+    e.banco = 3.12 * cf + 4.4 * (1 - cf);
+  }
+  return Math.max(.1, BASE + (e.banco - BASE) * (cm - nor) / Math.max(60, ext - nor));
+}
+let tPrep = null; const KEYS = {};
+const sConf = RIO.chapeu.sJoin;
+function prepararNiveis(tt){
+  if (tt === tPrep) return; tPrep = tt;
+  const st = {}; for (const e of EST) st[e.cod] = estagioEst(e, tt);
+  const an = (v, f) => v == null ? null : BASE + (v - BASE) * f;
+  const ok = l => { const r = l.filter(p => p[1] != null).sort((a, b) => a[0] - b[0]); return r.length ? r : [[0, BASE], [1, BASE]]; };
+  KEYS.main = ok([[0, an(st.sp818, .5)], [E.sp818.s, st.sp818], [E.sp35402.s, st.sp35402], [E.sp662.s, st.sp662],
+    [E.sp35388.s, st.sp35388], [E.sp664.s, st.sp664], [sConf, st.sp664], [RIO.main.sCore, an(st.sp664, .7)], [1, BASE]]);
+  KEYS.jacui = ok([[0, an(st.sp820, .5)], [E.sp820.s, st.sp820], [1, st.sp820]]);
+  KEYS.chapeu = ok([[0, an(st.sp35413, .5)], [E.sp35413.s, st.sp35413], [E.sp489.s, st.sp489], [1, st.sp489]]);
+  KEYS.paraibuna = [[0, BASE], [1, BASE]];
+}
+function interp(K, s){
+  if (s <= K[0][0]) return K[0][1];
+  for (let i = 0; i < K.length - 1; i++) if (s <= K[i + 1][0]) return lerp(K[i][1], K[i + 1][1], (s - K[i][0]) / ((K[i + 1][0] - K[i][0]) || 1));
+  return K[K.length - 1][1];
+}
+function nivel(R, s, tt){
+  prepararNiveis(tt);
+  if (KEYS[R.id]) return interp(KEYS[R.id], s);
+  return BASE + (nivel(RIO[R.join], R.sJoin, tt) - BASE) * .3;   // córregos: um pouco da cheia do rio onde deságuam
+}
+
+/* cotas oficiais de cada régua (config.json), em m */
+const STATUS = [
+  {nome:'Normal', cor:'#2e9e5b'}, {nome:'Atenção', cor:'#d9a400'}, {nome:'Alerta', cor:'#ee8300'},
+  {nome:'Emergência', cor:'#df4a28'}, {nome:'Transbordamento', cor:'#9b1c4a'}];
+const SEM_COTA = {nome:'Sem cota oficial', cor:'#557584'};
+let COTA_CIDADE = [1.919, 2.319, 2.72, 3.12];
+const statusDe = (v, cotas) => {
+  if (!cotas || cotas.every(c => c == null)) return -1;
+  let i = 0; cotas.forEach((c, k) => { if (c != null && v >= c) i = k + 1; }); return i;
+};
+const corSt = st => st < 0 ? SEM_COTA : STATUS[st];
+
+/* ---------- carregamento ---------- */
+const URL_SIBH = 'https://cth.daee.sp.gov.br/sibh/api/v2/measurements';
+const p2 = n => String(n).padStart(2, '0');
+const isoUTC = d => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}T${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`;
+async function carregarDados(){
+  try {
+    const cfg = await fetch('../config.json').then(r => r.json());
+    const meta = Object.fromEntries(cfg.rios.flatMap(r => r.estacoes).map(e => [e.codigo, e]));
+    for (const e of EST){
+      const m = meta[e.cod] || {}, c = m.cotas_cm || {};
+      e.meta = m; e.cotas = ['atencao', 'alerta', 'emergencia', 'extravasamento'].map(k => c[k] != null ? c[k] / 100 : null);
+      e.extCm = c.extravasamento ?? null; e.horas = m.rio_acima?.horas_ate_cidade ?? null;
+    }
+    if (E.sp664.cotas.every(c => c != null)) COTA_CIDADE = E.sp664.cotas;
+  } catch {}
+  await Promise.all(EST.map(async e => {
+    try {
+      const j = await fetch(`../historico/${e.cod}/diario.json`).then(r => r.ok ? r.json() : null);
+      const v = (j?.dados || []).slice(-60).map(d => d[2]).filter(x => x != null).sort((a, b) => a - b);
+      if (v.length) NORMAL[e.cod] = v[v.length >> 1];
+    } catch {}
+  }));
+  montarRegua();
+  await atualizarLeituras();
+}
+function guardar(cod, pontos, chuva){ // pontos: [[ms, cm]] — descarta saltos absurdos (régua voltando de falha)
+  pontos.sort((a, b) => a[0] - b[0]);
+  const ms = [], cm = []; let bom = null;
+  for (const [m, c] of pontos){
+    if (c == null || c < 0) continue;
+    if (bom && Math.abs(c - bom[1]) > 300 && m - bom[0] <= 6 * 36e5) continue;
+    ms.push(m); cm.push(c); bom = [m, c];
+  }
+  LEIT[cod] = {ms, cm, chuva: chuva || []};
+}
+async function viaSibh(fim, ini){
+  const ids = EST.flatMap(e => [e.meta?.id_nivel, e.meta?.id_chuva]).filter(Boolean);
+  const lotes = []; for (let k = 0; k < ids.length; k += 10) lotes.push(ids.slice(k, k + 10));
+  const resp = await Promise.all(lotes.map(async l => {
+    const r = await fetch(`${URL_SIBH}?${l.map(i => `station_prefix_ids[]=${i}`).join('&')}&start_date=${isoUTC(new Date(ini))}&end_date=${isoUTC(new Date(fim + 36e5))}`, {signal: AbortSignal.timeout?.(30e3)});
+    if (!r.ok) throw new Error(`SP Águas ${r.status}`);
+    return (await r.json()).measurements || [];
+  }));
+  const porId = {};
+  for (const m of resp.flat()) if (m.value != null) (porId[m.station_prefix_id] ??= []).push(m);
+  const quando = m => { const [d, h] = m.date.split(' '); return Date.parse(`${d.replaceAll('/', '-')}T${h}:00Z`); };
+  let algum = 0;
+  for (const e of EST){
+    const niv = (porId[e.meta?.id_nivel] || []).map(m => [quando(m), +m.value]);
+    const chu = (porId[e.meta?.id_chuva] || []).map(m => [quando(m), +m.value]).filter(([, v]) => v >= 0 && v <= 50);
+    if (niv.length){ guardar(e.cod, niv, chu); algum++; }
+  }
+  return algum;
+}
+async function viaHistorico(e, ini){
+  const meses = [];
+  for (const d = new Date(new Date(ini).getFullYear(), new Date(ini).getMonth(), 1); d <= new Date(); d.setMonth(d.getMonth() + 1)) meses.push(`${d.getFullYear()}-${p2(d.getMonth() + 1)}`);
+  const arqs = await Promise.all(meses.map(m => fetch(`../historico/${e.cod}/${m}.json`).then(r => r.ok ? r.json() : null).catch(() => null)));
+  const dados = arqs.flatMap(a => a?.dados || []).map(([tt, n, , c]) => [Date.parse(tt), n, c]).filter(d => d[0] >= ini);
+  guardar(e.cod, dados.map(d => [d[0], d[1]]), dados.filter(d => d[2] != null && d[2] >= 0).map(d => [d[0], d[2]]));
+}
+async function atualizarLeituras(){
+  const fim = Date.now(), ini = fim - (JANELA + 4) * 36e5;
+  let vivos = 0;
+  try { vivos = await viaSibh(fim, ini); } catch {}
+  const faltam = EST.filter(e => !LEIT[e.cod]?.ms.length || LEIT[e.cod].ms.at(-1) < fim - 12 * 36e5);
+  await Promise.all(faltam.map(e => viaHistorico(e, ini).catch(() => {})));
+  fonteDados = vivos ? 'SP Águas, ao vivo (dados provisórios)' : 'cópia salva no site (atualizada 1 vez por dia)';
+  const ultimo = Math.max(...EST.map(e => LEIT[e.cod]?.ms.at(-1) || 0));
+  ultimaLeitura = ultimo || null;
+  const estavaAoVivo = carregando || t >= JANELA - .05;
+  T0 = fim - JANELA * 36e5; if (estavaAoVivo) t = JANELA;
+  tPrep = null; serieCache = picoCache = null; carregando = false; precisa = true; tPainel = -1;
+}
+
+/* ---------- terreno em camadas ----------
+   base: grade grande (cobre a tela toda em qualquer giro);
+   detalhe: grade só da área visível, na resolução da tela, gerada quando o zoom para. */
+const CENTRO = geo(-23.2227, -45.3121);
+function perfil(R, s, d, u, v, Hm){ // altura do vale do rio R no ponto (limitada pelos morros)
+  const cf = Math.exp(-((((u - CENTRO[0]) * AX) ** 2 + (v - CENTRO[1]) ** 2) / .11 ** 2)) * R.cfk;
+  const w = R.w, bed = R.bed(s);
+  const chw = (.0035 + .0045 * cf) * w, bank = 3.12 * cf + 4.4 * (1 - cf);
+  const b1 = chw * 1.25, fp1 = b1 + (.004 + .022 * cf) * w, fp2 = fp1 + (.009 + .03 * cf) * w, fp3 = fp2 + .016 + .03 * cf;
+  const z2 = bank + .25 + 2.3 * cf + 4 * (1 - cf), z3 = z2 + 6 * cf + 9 * (1 - cf);
+  let z;
+  if (d < chw) z = -1.6 + (d / chw) ** 2;
+  else if (d < b1) z = lerp(-.6, bank, (d - chw) / (b1 - chw));
+  else if (d < fp1) z = bank + .25 * (d - b1) / (fp1 - b1);
+  else if (d < fp2) z = lerp(bank + .25, z2, sm((d - fp1) / (fp2 - fp1)));
+  else if (d < fp3) z = lerp(z2, z3, (d - fp2) / (fp3 - fp2));
+  else z = z3;
+  const Hb = Hm + Math.max(0, bed + 140 - Hm) * Math.exp(-((d / .16) ** 2));
+  let h = Math.min(bed + EXAG * z, Hb);
+  if (d >= fp3) h = lerp(h, Hb, smooth(0, .1, d - fp3));
+  return [h, Math.max(fp2 + .004, chw * 1.6), chw];
+}
+for (const R of RIOS){ // caixa de cada rio, para pular contas longe dele
+  R.bx0 = Math.min(...R.X) - .27; R.bx1 = Math.max(...R.X) + .27; R.by0 = Math.min(...R.Y) - .27; R.by1 = Math.max(...R.Y) + .27;
+}
+const COR_ALT = [[650,[156,190,112]],[820,[128,170,92]],[1000,[96,141,72]],[1250,[76,118,64]],[1500,[98,120,76]],[1750,[140,138,114]],[2000,[176,170,152]]];
+function corAlt(h){
+  let i = 0; while (i < COR_ALT.length - 2 && h > COR_ALT[i + 1][0]) i++;
+  const [h1, c1] = COR_ALT[i], [h2, c2] = COR_ALT[i + 1], tt = clamp((h - h1) / (h2 - h1), 0, 1);
+  return [lerp(c1[0], c2[0], tt), lerp(c1[1], c2[1], tt), lerp(c1[2], c2[2], tt)];
+}
+
+class Camada {
+  constructor(ua, ub, va, vb, nu, nv){
+    Object.assign(this, {ua, ub, va, vb, nu, nv}); const n = this.n = nu * nv;
+    this.H = new Float32Array(n); this.Rio = new Int8Array(n); this.S = new Float32Array(n); this.D = new Float32Array(n);
+    this.Bed = new Float32Array(n); this.Lim = new Float32Array(n); this.Canal = new Uint8Array(n);
+    this.Lago = new Uint8Array(n); this.LagoF = new Float32Array(n);
+    this.ws = new Float32Array(n); this.molhado = new Uint8Array(n); this.molhaveis = null;
+    this.imgT = document.createElement('canvas'); this.imgA = document.createElement('canvas');
+    this.imgT.width = this.imgA.width = nu; this.imgT.height = this.imgA.height = nv;
+    this.linha = 0; this.pronta = false; this.rot = null; this.dadosA = null;
+    this.passo = (ub - ua) * AX / nu;
+  }
+  u(i){ return this.ua + (i + .5) / this.nu * (this.ub - this.ua); }
+  v(j){ return this.va + (j + .5) / this.nv * (this.vb - this.va); }
+  indice(u, v){
+    const i = Math.floor((u - this.ua) / (this.ub - this.ua) * this.nu), j = Math.floor((v - this.va) / (this.vb - this.va) * this.nv);
+    return i >= 0 && j >= 0 && i < this.nu && j < this.nv ? j * this.nu + i : -1;
+  }
+  gerarLinhas(j0, j1){
+    for (let j = j0; j < j1; j++) for (let i = 0; i < this.nu; i++){
+      const c = j * this.nu + i, u = this.u(i), v = this.v(j), X = u * AX, Hm = morros(u, v);
+      let best = Infinity, ri = 0, rs = 0, rd = 9, lim = 0, chw = 0, lago = 0, margem = false;
+      for (let k = 0; k < RIOS.length; k++){
+        const R = RIOS[k];
+        if (X < R.bx0 || X > R.bx1 || v < R.by0 || v > R.by1) continue;
+        const [d, s] = pertoRapido(R, u, v);
+        if (d > .27) continue;
+        if (R.lago && d < .14){ const bw = R.lago(s, u, v); if (d < bw) lago = Math.max(lago, 1 - d / bw); else if (bw > .004 && d < bw + .007) margem = true; }
+        const [h, l, cw] = perfil(R, s, d, u, v, Hm);
+        if (h < best){ best = h; ri = k; rs = s; rd = d; lim = l; chw = cw; }
+      }
+      if (best === Infinity) best = Hm;
+      else if (rd > chw * 1.3) best += 10 * (fbm(u * 40, v * 40) - .5);
+      this.H[c] = best; this.Rio[c] = ri; this.S[c] = rs; this.D[c] = rd; this.Lim[c] = lim; this.Bed[c] = RIOS[ri].bed(rs);
+      this.Canal[c] = lim > 0 && rd < Math.max(chw, .0045) ? 1 : 0;
+      // pedaço da Represa de Paraibuna (Paraitinga e Paraibuna se encontram dentro dela)
+      if (lago > 0){ this.Lago[c] = 1; this.LagoF[c] = lago; } else if (margem) this.Lago[c] = 2;
+    }
+  }
+  passoGerar(ms){ // gera algumas linhas por vez (para não travar a animação)
+    const t0 = performance.now();
+    while (this.linha < this.nv && performance.now() - t0 < ms){ const j1 = Math.min(this.nv, this.linha + 4); this.gerarLinhas(this.linha, j1); this.linha = j1; }
+    if (this.linha >= this.nv && !this.pronta) this.finalizar();
+    return this.pronta;
+  }
+  finalizar(){
+    const l = [];
+    for (let c = 0; c < this.n; c++) if (this.Lago[c] !== 1 && (this.Canal[c] || (this.Lim[c] && this.D[c] < this.Lim[c]))) l.push(c);
+    this.molhaveis = Uint32Array.from(l);
+    this.pronta = true; this.pintarRelevo(); this.atualizarAgua();
+  }
+  pintarRelevo(){ // luz sempre vinda do alto-esquerdo da TELA (depende do giro)
+    const {nu, nv, H: pH} = this;
+    const g2 = this.imgT.getContext('2d'), im = g2.createImageData(nu, nv), d = im.data;
+    const c = Math.cos(ROT), s = Math.sin(ROT);
+    let lx = -c + s, ly = s + c; const ll = Math.hypot(lx, ly); lx /= ll; ly /= ll;
+    const L = [lx * .7, ly * .7, .72], Ln = Math.hypot(...L);
+    const m = this.passo * 44000, VE = 3.2, curva = this.passo < .004 ? 50 : 100;
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++){
+      const k = j * nu + i, h = pH[k];
+      const he = pH[j * nu + Math.min(nu - 1, i + 1)], hw = pH[j * nu + Math.max(0, i - 1)];
+      const hn = pH[Math.min(nv - 1, j + 1) * nu + i], hs = pH[Math.max(0, j - 1) * nu + i];
+      const gx = clamp((he - hw) / (2 * m) * VE, -1.2, 1.2), gy = clamp((hn - hs) / (2 * m) * VE, -1.2, 1.2);
+      const sh = clamp((-gx * L[0] - gy * L[1] + L[2]) / Math.hypot(gx, gy, 1) / Ln, 0, 1);
+      let f = (.55 + .6 * sh) * (1 + (fbm(this.u(i) * 160, this.v(j) * 160) - .5) * .02);
+      const nvl = Math.floor(h / curva);
+      if (nvl !== Math.floor(he / curva) || nvl !== Math.floor(hn / curva)) f *= .965;   // curvas de nível (bem suaves)
+      let col = corAlt(h); const o = ((nv - 1 - j) * nu + i) * 4;
+      if (this.Lago[k] === 1){ const q = clamp(this.LagoF[k] * 1.6, 0, 1); col = [lerp(92, 38, q), lerp(150, 96, q), lerp(192, 150, q)]; f = 1; }
+      else if (this.Lago[k] === 2){ col = [192, 182, 146]; f = .9 + .2 * sh; }
+      d[o] = col[0] * f; d[o + 1] = col[1] * f; d[o + 2] = col[2] * f; d[o + 3] = 255;
+    }
+    g2.putImageData(im, 0, 0); this.rot = ROT;
+  }
+  atualizarAgua(){
+    if (!this.pronta) return;
+    const cache = RIOS.map(() => new Map());
+    for (const c of this.molhaveis){
+      this.molhado[c] = 0;
+      const R = RIOS[this.Rio[c]], key = Math.round(this.S[c] * 800), m = cache[this.Rio[c]];
+      let n = m.get(key); if (n === undefined){ n = nivel(R, key / 800, t); m.set(key, n); }
+      const ws = this.Bed[c] + EXAG * n;
+      if (this.Canal[c]){ this.molhado[c] = 1; this.ws[c] = ws; continue; }
+      if (this.D[c] < this.Lim[c] && ws > this.H[c] + 2){ this.molhado[c] = 2; this.ws[c] = ws; }
+    }
+    const g2 = this.imgA.getContext('2d');
+    if (!this.dadosA) this.dadosA = g2.createImageData(this.nu, this.nv);
+    const d = this.dadosA.data;
+    for (const c of this.molhaveis){
+      const j = (c / this.nu) | 0, i = c - j * this.nu, o = ((this.nv - 1 - j) * this.nu + i) * 4, mm = this.molhado[c];
+      if (!mm){ d[o + 3] = 0; continue; }
+      if (mm === 1){ d[o] = 50; d[o + 1] = 112; d[o + 2] = 170; }
+      else { const f = clamp((this.ws[c] - this.H[c]) / (EXAG * 2.5), 0, 1); d[o] = 118 - 44 * f; d[o + 1] = 172 - 38 * f; d[o + 2] = 218 - 14 * f; }
+      d[o + 3] = 255;
+    }
+    g2.putImageData(this.dadosA, 0, 0);
+  }
+  desenhar(){
+    if (!this.pronta) return;
+    if (this.rot !== ROT) this.pintarRelevo();
+    const c = Math.cos(ROT), s = Math.sin(ROT);
+    const XA = (this.ua - .5) * AX, YB = this.vb - .5, dx = (this.ub - this.ua) * AX / this.nu, dy = (this.vb - this.va) / this.nv;
+    ctx.setTransform(DPR * S * c * dx, -DPR * S * s * dx, DPR * S * s * dy, DPR * S * c * dy,
+      DPR * (cx + S * (c * XA - s * YB)), DPR * (cy - S * (s * XA + c * YB)));
+    ctx.drawImage(this.imgT, 0, 0); ctx.drawImage(this.imgA, 0, 0);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+}
+const UA = -.95, UB = 1.95, VA = -.95, VB = 1.95, PASSO = .0066;
+const base = new Camada(UA, UB, VA, VB, Math.round((UB - UA) * AX / PASSO), Math.round((VB - VA) / PASSO));
+let detalhe = null, detalheNovo = null;
+function aguaEm(u, v){ // 0 seco, 1 leito, 2 alagado — usa o detalhe se houver
+  for (const L of [detalhe, base]){ if (!L || !L.pronta) continue; const c = L.indice(u, v); if (c >= 0) return L.molhado[c]; }
+  return 0;
+}
+
+/* casas da cidade */
+const casas = []; let matriz = null;
+function gerarCidade(){
+  let melhor = 1e9; const L = base;
+  for (let j = 0; j < L.nv; j++) for (let i = 0; i < L.nu; i++){
+    const c = j * L.nu + i, u = L.u(i), v = L.v(j);
+    const dc = Math.hypot((u - .335) * AX / 1.25, (v - .235) / .8);
+    if (dc > .075 || L.Canal[c] || L.D[c] < .009) continue;
+    const z = (L.H[c] - L.Bed[c]) / EXAG;
+    if (z > 9 || z < 3.2) continue;
+    if (hash(i * 31, j * 17) > .55 - dc * 4.5) continue;
+    const casa = {u: u + (hash(i, j * 7) - .5) * .003, v: v + (hash(i * 3, j) - .5) * .003, t: hash(i, j * 3) < .15 ? 2 : 1, cor: hash(i * 5, j) < .55 ? '#b5523b' : '#c46a4c'};
+    casas.push(casa);
+    const dz = Math.abs(z - 5.36);
+    if (dc < .035 && dz < melhor){ melhor = dz; matriz = casa; }
+  }
+  if (matriz) matriz.t = 9;
+  vila(...geo(-23.0898, -45.1904), 10, 1); vila(...geo(-23.2059, -45.1871), 8, 2); vila(...geo(-23.0775, -44.9567), 9, 3);
+}
+function vila(u0, v0, n, sem){ // cidadezinha: alguns quadradinhos e a igreja
+  let k = 0, tent = 0;
+  casas.push({u: u0, v: v0, t: 8});
+  while (k < n && tent++ < 400){
+    const a = hash(tent * 13 + sem, sem * 7) * Math.PI * 2, r = .004 + Math.sqrt(hash(tent * 5, sem * 3 + 1)) * .016;
+    const u = u0 + Math.cos(a) * r / AX, v = v0 + Math.sin(a) * r, c = base.indice(u, v);
+    if (c < 0 || base.Canal[c] || base.D[c] < .006 || base.Lago[c]) continue;
+    casas.push({u, v, t: 1, cor: hash(tent, sem) < .55 ? '#b5523b' : '#c46a4c'}); k++;
+  }
+}
+
+/* ---------- vista: gira para o rio correr no sentido mais comprido da tela; zoom e arrasto ---------- */
+let W = 0, H = 0, DPR = 1, S = 1, cx = 0, cy = 0, ROT = 0, livreW = 0, horizontal = true;
+let S0 = 1, Z = 1, camX = 0, camY = 0, cam0 = [0, 0], caixa = [0, 0, 0, 0];
+function proj(u, v){
+  const X = (u - .5) * AX, Y = v - .5, c = Math.cos(ROT), s = Math.sin(ROT);
+  return [cx + (X * c - Y * s) * S, cy - (X * s + Y * c) * S];
+}
+function desproj(x, y){ // tela → (u, v)
+  const xr = (x - cx) / S, yr = (cy - y) / S, c = Math.cos(ROT), s = Math.sin(ROT);
+  return [(xr * c + yr * s) / AX + .5, -xr * s + yr * c + .5];
+}
+const centroTela = () => [livreW / 2, H / 2 + (horizontal ? 10 : 0)];
+function aplicarCamera(){
+  Z = clamp(Z, 1, 18);
+  const folga = .25 / Z + .05;
+  camX = clamp(camX, caixa[0] - folga, caixa[1] + folga); camY = clamp(camY, caixa[2] - folga, caixa[3] + folga);
+  S = S0 * Z; const [sx0, sy0] = centroTela();
+  cx = sx0 - camX * S; cy = sy0 + camY * S;
+  ultimaMexida = performance.now();
+  document.body.classList.toggle('com-zoom', Z > 1.02);
+}
+function zoomEm(x, y, fator){
+  const xr = (x - cx) / S, yr = (cy - y) / S;
+  Z = clamp(Z * fator, 1, 18);
+  const S2 = S0 * Z, [sx0, sy0] = centroTela();
+  camX = xr - (x - sx0) / S2; camY = yr + (y - sy0) / S2;
+  aplicarCamera();
+}
+function zoomInicial(){ Z = 1; camX = cam0[0]; camY = cam0[1]; aplicarCamera(); }
+const painelAberto = () => !document.body.classList.contains('sem-painel') && innerWidth > 900;
+function prepararVista(){
+  const r = cv.getBoundingClientRect();
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  W = r.width; H = r.height;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  livreW = W - (painelAberto() ? $('.painel').offsetWidth + 16 : 0);
+  const a = RIO.main.pts[0], b = CONFL;
+  const ang = Math.atan2(b[1] - a[1], (b[0] - a[0]) * AX);
+  horizontal = livreW / H >= 1.05;
+  const novo = horizontal ? -ang : -Math.PI / 2 - ang;      // horizontal: nascente à esquerda; vertical: nascente em cima
+  const mudou = Math.abs(novo - ROT) > 1e-6 || !S0Pronto; ROT = novo;
+  const c = Math.cos(ROT), s = Math.sin(ROT);
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const R of RIOS) for (const [u, v] of R.P){
+    if (R.id === 'paraibuna' || v < (R.id === 'main' ? CONFL[1] - .08 : -.02)) continue;
+    const X = (u - .5) * AX, Y = v - .5, xr = X * c - Y * s, yr = X * s + Y * c;
+    x0 = Math.min(x0, xr); x1 = Math.max(x1, xr); y0 = Math.min(y0, yr); y1 = Math.max(y1, yr);
+  }
+  const mx = horizontal ? 70 : 40, my = horizontal ? 80 : 70;
+  S0 = Math.min((livreW - 2 * mx) / (x1 - x0), (H - 2 * my) / (y1 - y0));
+  cam0 = [(x0 + x1) / 2, (y0 + y1) / 2]; caixa = [x0, x1, y0, y1];
+  if (mudou){ S0Pronto = true; detalhe = detalheNovo = null; zoomInicial(); } else aplicarCamera();
+}
+let S0Pronto = false, ultimaMexida = 0;
+
+/* detalhe da área visível (só com zoom) */
+function pedirDetalhe(){
+  if (Z < 1.35 || performance.now() - ultimaMexida < 220){ if (Z < 1.35) detalheNovo = null; return; }
+  // área visível em (u, v), com folga
+  let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+  for (const [x, y] of [[0, 0], [livreW, 0], [0, H], [livreW, H]]){ const [u, v] = desproj(x, y); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+  const fu = (u1 - u0) * .12, fv = (v1 - v0) * .12; u0 -= fu; u1 += fu; v0 -= fv; v1 += fv;
+  let passo = 2.6 / S;                                 // ~2,6 px de tela por ponto
+  const max = 170000, area = (u1 - u0) * AX * (v1 - v0);
+  if (area / passo ** 2 > max) passo = Math.sqrt(area / max);
+  if (passo >= base.passo * .8) return;                 // a base já basta
+  const atual = detalheNovo || detalhe;
+  if (atual && u0 >= atual.ua && u1 <= atual.ub && v0 >= atual.va && v1 <= atual.vb && atual.passo <= passo * 1.35) return;
+  detalheNovo = new Camada(u0, u1, v0, v1, Math.max(8, Math.round((u1 - u0) * AX / passo)), Math.max(8, Math.round((v1 - v0) / passo)));
+}
+function avancarDetalhe(){
+  pedirDetalhe();
+  if (detalheNovo && detalheNovo.passoGerar(14)){ detalhe = detalheNovo; detalheNovo = null; }
+  if (Z < 1.35 && detalhe){ detalhe = null; base.atualizarAgua(); }
+}
+
+/* ---------- estado ---------- */
+let t = 0, tocando = false, vel = 2;
+let contAgua = 0;
+function atualizarAgua(){ if (!detalhe || !(++contAgua % 4)) base.atualizarAgua(); if (detalhe) detalhe.atualizarAgua(); }
+
+/* ---------- desenho ---------- */
+let relogioReal = 0;
+function desenharCasas(){
+  const w = clamp(S * .0042, 2.5, 20), c = 1, s = 0;
+  for (const k of casas){
+    const [x, y] = proj(k.u, k.v); if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue; const ag = aguaEm(k.u, k.v);
+    const q = k.t === 9 ? w * 2.3 : k.t === 8 ? w * 1.5 : w * (k.t === 2 ? 1.3 : 1);
+    ctx.setTransform(DPR * c, DPR * s, -DPR * s, DPR * c, DPR * x, DPR * y);
+    ctx.fillStyle = 'rgba(30,25,20,.25)'; ctx.fillRect(-q / 2 + 1, -q / 2 + 1, q, q);
+    if (k.t >= 8){
+      ctx.fillStyle = ag ? '#c9d8e4' : '#f6f1e7'; ctx.fillRect(-q / 2, -q / 2, q, q);
+      if (k.t === 8){ ctx.fillStyle = '#8c5a3c'; ctx.fillRect(-q / 2, -q / 2, q * .4, q * .4); }
+      else { ctx.fillStyle = ag ? '#6d8fae' : '#8c5a3c'; ctx.fillRect(-q / 2, -q / 2, q * .32, q * .32); ctx.fillRect(q * .18, -q / 2, q * .32, q * .32); }
+    } else {
+      ctx.fillStyle = ag ? '#a9c2d6' : k.cor; ctx.fillRect(-q / 2, -q / 2, q, q);
+      ctx.fillStyle = ag ? 'rgba(255,255,255,.25)' : 'rgba(255,255,255,.18)'; ctx.fillRect(-q / 2, -q / 2, q, q / 2);
+    }
+    ctx.strokeStyle = ag ? 'rgba(40,90,140,.9)' : 'rgba(70,35,20,.55)'; ctx.lineWidth = .8; ctx.strokeRect(-q / 2, -q / 2, q, q);
+  }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+}
+function naLago(u, v){
+  const c = base.indice(u, v); return c >= 0 && base.Lago[c] === 1;
+}
+function desenharLeitos(){
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const escala = clamp(S / 650, .7, 2.2);
+  for (const R of RIOS){
+    const passo = Math.max(1, Math.floor(R.n / 1400));
+    const rota = new Path2D(); let novo = true;
+    for (let k = 0; k < R.n; k += passo){
+      if (naLago(R.P[k][0], R.P[k][1] - .004)){ novo = true; continue; }
+      const p = proj(R.P[k][0], R.P[k][1]); novo ? rota.moveTo(p[0], p[1]) : rota.lineTo(p[0], p[1]); novo = false;
+    }
+    const n = nivel(R, .9, t), grande = R.w >= .7, cheio = clamp((n - BASE) / 3, 0, 1.4);
+    const larg = (grande ? 2.6 : 1.4) * escala + (grande ? clamp((n - BASE) / 2.5, 0, 1.6) : 0);
+    ctx.setLineDash([]); ctx.strokeStyle = 'rgba(38,100,156,.95)'; ctx.lineWidth = larg; ctx.stroke(rota);
+    // pontinhos que escorrem pelo centro do rio: mais rápidos quando o rio está cheio
+    ctx.strokeStyle = `rgba(236,246,255,${.5 + .3 * Math.min(1, cheio)})`; ctx.lineWidth = Math.max(1.6, larg * .5);
+    ctx.setLineDash([.01, (grande ? 20 : 16) * escala]); ctx.lineDashOffset = -relogioReal * (10 + 26 * cheio) * escala;
+    ctx.stroke(rota);
+  }
+  ctx.restore();
+}
+function desenharRepresa(){
+  const ch = leituraM(E.sp489, t); if (ch == null) return null;
+  const stc = statusDe(ch, E.sp489.cotas); if (stc < 1) return null;
+  const R = RIO.main, pulsa = .55 + .45 * Math.sin(relogioReal * 4), ds = .26 / R.len;
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = `rgba(255,122,26,${.35 + .5 * pulsa})`;
+  ctx.lineWidth = 5 + 2 * stc;
+  ctx.setLineDash([12, 8]); ctx.lineDashOffset = -relogioReal * 25;
+  ctx.beginPath();
+  for (let k = 0; k <= 40; k++){ const p = proj(...pontoNoRio(R, sConf - ds + ds * k / 40)); k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }
+  ctx.stroke(); ctx.setLineDash([]);
+  const C = RIO.chapeu, pa = proj(...pontoNoRio(C, .86)), pb = proj(...pontoNoRio(C, .985));
+  ctx.strokeStyle = '#ff7a1a'; ctx.fillStyle = '#ff7a1a'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); ctx.stroke();
+  const ang = Math.atan2(pb[1] - pa[1], pb[0] - pa[0]);
+  ctx.beginPath(); ctx.moveTo(pb[0] + Math.cos(ang) * 10, pb[1] + Math.sin(ang) * 10);
+  ctx.lineTo(pb[0] + Math.cos(ang + 2.5) * 10, pb[1] + Math.sin(ang + 2.5) * 10);
+  ctx.lineTo(pb[0] + Math.cos(ang - 2.5) * 10, pb[1] + Math.sin(ang - 2.5) * 10); ctx.fill();
+  ctx.restore();
+  return {p: proj(...pontoNoRio(R, sConf))};
+}
+
+/* chuva real: nuvem sobre cada régua que registrou chuva na última hora */
+const GOTAS = EST.map(e => Array.from({length: 150}, () => {
+  const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * .14;
+  return {u: e.uv[0] + Math.cos(a) * r / AX, v: e.uv[1] + Math.sin(a) * r * .9, f: Math.random(), vel: .8 + Math.random() * .6};
+}));
+const NUVENS = EST.map(e => Array.from({length: 8}, (_, k) => {
+  const a = k / 8 * Math.PI * 2 + Math.random(), r = (k ? .45 + Math.random() * .5 : 0) * .1;
+  return {u: e.uv[0] + Math.cos(a) * r / AX, v: e.uv[1] + Math.sin(a) * r * .8, s: .55 + Math.random() * .45};
+}));
+function desenharChuva(ocupados){
+  EST.forEach((e, ci) => {
+    const mm = chuvaHora(e.cod, t); if (mm < .4) return;
+    const I = clamp(mm / 15, .25, 1.3), raio = .06 + .07 * clamp(mm / 20, 0, 1);
+    ctx.save();
+    for (const n of NUVENS[ci]){
+      const p = proj(n.u, n.v), r = n.s * raio * S * .9, a = .42 * clamp(I, 0, 1);
+      const gr = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], r);
+      gr.addColorStop(0, `rgba(78,90,104,${a})`); gr.addColorStop(.6, `rgba(110,122,134,${a * .55})`); gr.addColorStop(1, 'rgba(140,150,160,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeStyle = `rgba(225,236,246,${.4 + .4 * clamp(I, 0, 1)})`; ctx.lineWidth = 1.1;
+    const nG = Math.round(GOTAS[ci].length * clamp(I, 0, 1.3) / 1.3);
+    ctx.beginPath();
+    for (let k = 0; k < nG; k++){
+      const gg = GOTAS[ci][k];
+      if (Math.hypot((gg.u - e.uv[0]) * AX, gg.v - e.uv[1]) > raio) continue;
+      const fr = (gg.f + relogioReal * gg.vel) % 1, p = proj(gg.u, gg.v);
+      const y = p[1] - 22 + fr * 22, x = p[0] + 4 - fr * 4;
+      ctx.moveTo(x, y); ctx.lineTo(x + 2, y - 9);
+    }
+    ctx.stroke();
+    const c = proj(...e.uv);
+    colocar(ocupados, c[0], c[1] - 30, [`🌧 ${fmt1(mm)} mm na última hora`], '#33424bdd', '#fff', 11.5, [[0, 0], [0, -30], [0, 70]]);
+    ctx.restore();
+  });
+}
+
+/* rótulos (com desvio para não sobrepor) */
+const fmt = x => x.toFixed(2).replace('.', ',');
+function medir(linhas, fonte){
+  ctx.font = `600 ${fonte}px system-ui,Segoe UI,sans-serif`;
+  return [Math.max(...linhas.map(l => ctx.measureText(l).width)) + 14, linhas.length * (fonte + 3) + 6];
+}
+const cruza = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+function colocar(ocupados, x, y, linhas, fundo, texto, fonte, opcoes, pino){
+  const [w, h] = medir(linhas, fonte);
+  let esc = null;
+  for (const [dx, dy] of opcoes){
+    const r = [x + dx - w / 2, y + dy - h, w, h];
+    if (r[0] < 4 || r[1] < 4 || r[0] + w > livreW - 4 || r[1] + h > H - 4) continue;
+    if (!ocupados.some(o => cruza(o, r))){ esc = r; break; }
+  }
+  if (!esc){ const [dx, dy] = opcoes[0]; esc = [x + dx - w / 2, y + dy - h, w, h]; }
+  ocupados.push([esc[0] - 3, esc[1] - 3, w + 6, h + 6]);
+  if (pino){
+    ctx.save(); ctx.strokeStyle = '#1d2b33'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.lineTo(clamp(x, esc[0] + 6, esc[0] + w - 6), esc[1] + (esc[1] + h / 2 < y ? h : 0)); ctx.stroke(); ctx.restore();
+  }
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 6; ctx.shadowOffsetY = 2;
+  ctx.fillStyle = fundo; ctx.beginPath(); ctx.roundRect(esc[0], esc[1], w, h, 7); ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = texto; ctx.textBaseline = 'top';
+  linhas.forEach((l, k) => { ctx.font = `${k ? 400 : 650} ${k ? fonte - 1 : fonte}px system-ui,Segoe UI,sans-serif`; ctx.fillText(l, esc[0] + 7, esc[1] + 4 + k * (fonte + 3)); });
+  ctx.restore();
+}
+function textoHalo(txt, x, y, cor, fonte, estilo, ocupados){
+  ctx.save(); ctx.font = `${estilo} ${fonte}px system-ui,Segoe UI,sans-serif`; ctx.textAlign = 'center';
+  ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineJoin = 'round';
+  ctx.strokeText(txt, x, y); ctx.fillStyle = cor; ctx.fillText(txt, x, y);
+  if (ocupados){ const w = ctx.measureText(txt).width; ocupados.push([x - w / 2 - 2, y - fonte, w + 4, fonte + 5]); }
+  ctx.restore();
+}
+const LUGARES = [
+  {t:'Serra da Bocaina', sub:'nascentes do Paraitinga', uv:geo(-22.80, -44.70)},
+  {t:'Cunha', uv:geo(-23.0775, -44.9567)},
+  {t:'Lagoinha', uv:geo(-23.0898, -45.1904)},
+  {t:'Catuçaba', uv:geo(-23.2059, -45.1871), dy:26},
+  {t:'Natividade da Serra', uv:geo(-23.3784, -45.4438), peq:true},
+  {t:'Represa de Paraibuna', sub:'encontro do Paraitinga com o Paraibuna', lago:true, peq:true},
+];
+const NOMES_RIO = [{t:'Rio Paraitinga', rio:'main', s:(E.sp662.s + E.sp35388.s) / 2}, {t:'Rio Jacuí', rio:'jacui', s:.45}, {t:'Ribeirão do Chapéu', rio:'chapeu', s:.55}, {t:'Rio Paraibuna', rio:'paraibuna', s:.55}];
+const opcoesEtiqueta = (() => { // posições candidatas ao redor do pino, de perto para longe (embaixo primeiro)
+  const l = [];
+  for (const r of [54, 74, 100, 132, 168]) for (const a of [90, 62, 118, 36, 144, 12, 168, -90, -60, -120]) l.push([Math.round(Math.cos(a * Math.PI / 180) * r * 1.5), Math.round(Math.sin(a * Math.PI / 180) * r)]);
+  return l;
+})();
+function desenharRotulos(ocupados){
+  for (const N of NOMES_RIO){
+    const R = RIO[N.rio], a = proj(...pontoNoRio(R, N.s - .03)), b = proj(...pontoNoRio(R, N.s + .03));
+    let ang = Math.atan2(b[1] - a[1], b[0] - a[0]); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    ctx.save(); ctx.translate(m[0], m[1]); ctx.rotate(ang);
+    ctx.font = 'italic 650 13.5px system-ui,Segoe UI,sans-serif'; ctx.textAlign = 'center';
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.strokeText(N.t, 0, -9); ctx.fillStyle = '#1d5f93'; ctx.fillText(N.t, 0, -9);
+    ctx.restore();
+    ocupados.push([m[0] - 60, m[1] - 22, 120, 18]);
+  }
+  for (const L of LUGARES){
+    if (L.lago) L.uv = centroLago();
+    const p = proj(L.uv[0], L.uv[1]);
+    if (p[0] < 30 || p[0] > livreW - 30 || p[1] < 20 || p[1] > H - 10) continue;
+    textoHalo(L.t, p[0], p[1] + (L.dy || 0), '#22313a', L.peq ? 12.5 : 14.5, L.peq ? '600' : '750', ocupados);
+    if (L.sub) textoHalo(L.sub, p[0], p[1] + 14, '#4b5d66', 11.5, '500', ocupados);
+  }
+  if (matriz){ const p = proj(matriz.u, matriz.v); textoHalo('Igreja Matriz', p[0], p[1] + 18, '#5a3a24', 11.5, '650', ocupados); }
+  const pc = proj(.335, .235), lado = horizontal ? [0, 64] : [-90, 0];
+  textoHalo('São Luiz do', pc[0] + lado[0], pc[1] + lado[1], '#1d2b33', 17, '800', ocupados);
+  textoHalo('Paraitinga', pc[0] + lado[0], pc[1] + lado[1] + 18, '#1d2b33', 17, '800', ocupados);
+  const rep = desenharRepresa();
+  // réguas: a da cidade primeiro (prioridade de posição)
+  const lista = [...EST].sort((a, b) => (b.cidade ? 1 : 0) - (a.cidade ? 1 : 0));
+  const pinos = lista.map(e => ({e, p: proj(...pontoNoRio(e.R, e.s))}));
+  for (const {p} of pinos) ocupados.push([p[0] - 6, p[1] - 6, 12, 12]);
+  for (const {e, p} of pinos){
+    const n = leituraM(e, t), st = n == null ? -1 : statusDe(n, e.cotas), n1 = leituraM(e, Math.max(0, t - 1)), d = n != null && n1 != null ? n - n1 : 0;
+    const seta = d > .03 ? ' ↑' : d < -.03 ? ' ↓' : '', cor = n == null ? '#7a8a93' : corSt(st).cor;
+    const op = e.cod === 'sp489' ? [[105, -28], [105, -70], [0, -56], [100, 60]] : e.cod === 'sp35413' ? [[0, -40], [-60, -60], [60, -60], [0, -90]] : e.cod === 'sp35388' ? [[-150, 104], [-190, 90], [-60, 150], [0, 150]] : e.cidade ? [[120, 58], [120, 100], [150, -30], [-120, 60], [0, 120], [0, -60]] : opcoesEtiqueta;
+    colocar(ocupados, p[0], p[1], ['Régua ' + e.curto, n == null ? (carregando ? '…' : 'sem leitura') : `${fmt(n)} m${seta}`], cor, '#fff', e.cidade ? 14 : 12, op, true);
+    ctx.save(); ctx.fillStyle = cor; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(p[0], p[1], e.cidade ? 6 : 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+  if (rep) colocar(ocupados, rep.p[0], rep.p[1], ['Chapéu alto', 'pode represar o rio no centro'], '#ff7a1a', '#fff', 12.5,
+    [[0, 56], [-70, 40], [70, 40], [-80, -10], [80, -10], [0, -60]], true);
+}
+let lagoVisivel = null;
+function centroLago(){ // centro da parte da represa que aparece na tela
+  if (lagoVisivel && lagoVisivel.k === `${S},${cx},${cy},${livreW}`) return lagoVisivel.uv;
+  let su = 0, sv = 0, n = 0;
+  for (let j = 0; j < base.nv; j += 2) for (let i = 0; i < base.nu; i += 2){
+    if (base.Lago[j * base.nu + i] !== 1) continue;
+    const u = base.u(i), v = base.v(j), p = proj(u, v);
+    if (p[0] < 60 || p[0] > livreW - 60 || p[1] < 60 || p[1] > H - 40) continue;
+    su += u; sv += v; n++;
+  }
+  const uv = n ? [su / n, sv / n] : [.08, -.2];
+  lagoVisivel = {k: `${S},${cx},${cy},${livreW}`, uv};
+  return uv;
+}
+function desenharRosa(){
+  const x = 34, y = 78; // direção do norte na tela
+  const nx = -Math.sin(ROT), ny = -Math.cos(ROT);
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,.88)'; ctx.beginPath(); ctx.arc(x, y, 20, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.12)'; ctx.stroke();
+  ctx.translate(x, y); ctx.rotate(Math.atan2(ny, nx) + Math.PI / 2);
+  ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(5, 0); ctx.lineTo(-5, 0); ctx.fill();
+  ctx.fillStyle = '#4b5d66'; ctx.beginPath(); ctx.moveTo(0, 15); ctx.lineTo(5, 0); ctx.lineTo(-5, 0); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.font = '800 12px system-ui,sans-serif'; ctx.fillStyle = '#c0392b'; ctx.textAlign = 'center'; ctx.fillText('N', x + nx * 27, y + ny * 27 + 4); ctx.restore();
+}
+
+function desenhar(dt){
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#7f9e63'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  base.desenhar(); if (detalhe) detalhe.desenhar();
+  // leve vinheta nas bordas
+  const g = ctx.createRadialGradient(livreW / 2, H / 2, Math.min(livreW, H) * .45, livreW / 2, H / 2, Math.hypot(W, H) * .62);
+  g.addColorStop(0, 'rgba(20,35,30,0)'); g.addColorStop(1, 'rgba(20,35,30,.32)');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  desenharLeitos();
+  desenharCasas();
+  const ocupados = [];
+  ocupados.push([0, 0, 440, 44], [livreW - 130, 0, 130, 60]);
+  desenharRotulos(ocupados);
+  desenharChuva(ocupados);
+  desenharRosa();
+}
+
+/* ---------- painel ---------- */
+const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const horaMs = ms => { const d = new Date(ms); return `${DIAS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1} · ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+const horaTxt = tt => horaMs(msDe(tt));
+const fmt1 = x => x.toFixed(1).replace('.', ',');
+const fmtCm = m => `${Math.round(m * 100)} cm`;
+const aoVivo = () => t >= JANELA - .05;
+function variacao(e, horas){ const a = leituraCm(e.cod, t), b = leituraCm(e.cod, Math.max(0, t - horas)); return a == null || b == null ? null : a - b; }
+function fase(){
+  if (carregando) return ['Carregando…', 'Buscando as leituras das réguas na SP Águas.'];
+  const cid = E.sp664, n = leituraM(cid, t);
+  if (n == null) return ['Sem leitura na Passarela', 'A régua do centro não mandou dados neste horário.'];
+  const st = statusDe(n, cid.cotas), dv = variacao(cid, 3), fr = [];
+  fr.push(`No centro o rio está em ${fmt(n)} m${dv == null ? '.' : Math.abs(dv) < 5 ? ', estável.' : dv > 0 ? `, subindo (${Math.round(dv)} cm em 3 h).` : `, baixando (${Math.round(-dv)} cm em 3 h).`}`);
+  const sobem = [E.sp818, E.sp820, E.sp35402, E.sp662, E.sp35388].map(e => ({e, d: variacao(e, 3)})).filter(x => x.d != null && x.d >= 20);
+  if (sobem.length){
+    const longe = [...sobem].sort((a, b) => (b.e.horas || 0) - (a.e.horas || 0))[0];
+    fr.push(`Rio acima está subindo: ${sobem.map(x => `${x.e.curto} +${Math.round(x.d)} cm`).join(', ')} em 3 h.${longe.e.horas ? ` De ${longe.e.curto} a água leva cerca de ${longe.e.horas} h para chegar à cidade.` : ''}`);
+  } else fr.push('Rio acima as réguas não mostram subida forte.');
+  const ch = leituraM(E.sp489, t), stc = ch == null ? -1 : statusDe(ch, E.sp489.cotas);
+  if (stc >= 1) fr.push(`O Ribeirão do Chapéu está alto (${fmt(ch)} m, ${STATUS[stc].nome.toLowerCase()}). Cheio, ele segura a água do Paraitinga logo abaixo do centro e o rio pode subir mais na cidade.`);
+  const chove = EST.filter(e => chuvaHora(e.cod, t) >= 1).map(e => `${e.curto} (${fmt1(chuvaHora(e.cod, t))} mm)`);
+  if (chove.length) fr.push(`Choveu na última hora: ${chove.join(', ')}.`);
+  const tit = st === 0 ? (sobem.length ? 'Normal no centro, subindo rio acima' : 'Rio dentro do normal') : `${STATUS[st].nome} no centro`;
+  return [tit, fr.join(' ')];
+}
+let picoCache = null;
+function picoCidade(){
+  if (picoCache !== null) return picoCache;
+  let best = null;
+  for (let x = 0; x <= JANELA; x += .25){ const v = leituraM(E.sp664, x); if (v != null && (!best || v > best.v)) best = {t: x, v}; }
+  return picoCache = best;
+}
+const ESC_MAX = 8;
+function montarRegua(){
+  const marcos = [[COTA_CIDADE[0], 'Atenção'], [COTA_CIDADE[3], 'Transb.'], [4.6, 'Ruas'], [5.36, 'Praça'], [0, '0'], [8, '8 m']];
+  $('#escala').innerHTML = marcos.map(([v, n]) => `<span class="tick" style="left:${v / ESC_MAX * 100}%">${n}</span>`).join('');
+  const p = COTA_CIDADE.map(c => c / ESC_MAX * 100);
+  $('#regua').style.background = `linear-gradient(90deg,var(--normal) 0 ${p[0]}%,var(--atencao) ${p[0]}% ${p[1]}%,var(--alerta) ${p[1]}% ${p[2]}%,var(--emergencia) ${p[2]}% ${p[3]}%,var(--transb) ${p[3]}% ${4.6 / ESC_MAX * 100}%,#6e1036 ${4.6 / ESC_MAX * 100}% 100%)`;
+  const reg = $('#regua'); if ($('#escala').parentNode !== reg){ reg.appendChild($('#escala')); $('#escala').style.position = 'absolute'; $('#escala').style.inset = '0'; }
+}
+function atualizarPainel(){
+  const cid = E.sp664, n = leituraM(cid, t), st = n == null ? -1 : statusDe(n, cid.cotas);
+  $('#nv').textContent = n == null ? '—' : `${fmt(n)} m`;
+  const pill = $('#st');
+  pill.textContent = n == null ? (carregando ? 'carregando' : 'sem leitura') : STATUS[st].nome + (n >= 5.36 ? ' · praça alagada' : n >= 4.6 ? ' · ruas do centro alagadas' : '');
+  pill.style.background = n == null ? '#7a8a93' : STATUS[st].cor;
+  $('#marca').style.left = `${clamp((n ?? 0) / ESC_MAX, 0, 1) * 100}%`;
+  const n6 = leituraM(cid, Math.max(0, t - 6));
+  $('#prev').style.left = `${clamp((n6 ?? 0) / ESC_MAX, 0, 1) * 100}%`;
+  const dif = n != null && n6 != null ? n - n6 : null;
+  $('#em6').textContent = n6 == null ? '—' : `${fmt(n6)} m ${dif == null ? '' : dif > .04 ? `(subiu ${fmtCm(dif)})` : dif < -.04 ? `(baixou ${fmtCm(-dif)})` : '(quase igual)'}`;
+  const pk = picoCidade(); $('#pico').textContent = pk ? `${fmt(pk.v)} m · ${horaTxt(pk.t)}` : '—';
+  const ch = leituraM(E.sp489, t), stc = ch == null ? -1 : statusDe(ch, E.sp489.cotas);
+  $('#dif').textContent = ch == null ? 'sem leitura' : `${fmt(ch)} m · ${corSt(stc).nome}`; $('#dif').style.color = ch == null ? '' : corSt(stc).cor;
+  $('#relogio').innerHTML = `${carregando ? '—' : horaTxt(t)}<small>${carregando ? 'carregando leituras' : aoVivo() ? '● agora' : `há ${Math.round(JANELA - t)} h`}</small>`;
+  $('#t').value = t;
+  $('#fonte').textContent = carregando ? 'Carregando leituras…' : `Fonte: ${fonteDados}. Última leitura: ${ultimaLeitura ? horaMs(ultimaLeitura) : '—'}.`;
+  const [ft, fp] = fase(); $('#fase-t').textContent = ft; $('#fase-p').textContent = fp;
+  desenharGrafico();
+}
+
+/* gráfico */
+const SERIES = [
+  {cod:'sp818', cor:'#7b61c9', nome:'Cunha'}, {cod:'sp35402', cor:'#2f8fc4', nome:'Lagoinha'},
+  {cod:'sp35388', cor:'#21998c', nome:'Est. do Ribeira'}, {cod:'sp489', cor:'#d98e04', nome:'Chapéu'},
+  {cod:'sp664', cor:'#d9462b', nome:'Passarela (centro)', forte:true}];
+$('#leg').innerHTML = SERIES.map(s => `<span><i style="background:${s.cor};height:${s.forte ? 4 : 3}px"></i>${s.nome}</span>`).join('');
+let serieCache = null;
+function series(){
+  if (serieCache) return serieCache;
+  return serieCache = SERIES.map(s => { const a = []; for (let x = 0; x <= JANELA + .001; x += .25) a.push(leituraM(E[s.cod], x)); return a; });
+}
+const gcv = $('#graf'), g = gcv.getContext('2d');
+function desenharGrafico(){
+  const r = gcv.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+  if (!r.width) return;
+  if (gcv.width !== Math.round(r.width * dpr)){ gcv.width = Math.round(r.width * dpr); gcv.height = Math.round(r.height * dpr); }
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const w = r.width, h = r.height, ml = 30, mr = 8, mt = 8, mb = 20;
+  g.clearRect(0, 0, w, h);
+  const dados = series(), vals = dados.flat().filter(v => v != null), maxV = Math.max(4, ...vals) * 1.08;
+  const X = x => ml + x / JANELA * (w - ml - mr), Y = v => mt + (1 - v / maxV) * (h - mt - mb);
+  g.font = '10.5px system-ui,sans-serif'; g.fillStyle = '#4b5d66'; g.strokeStyle = '#e6ecef'; g.lineWidth = 1;
+  for (let v = 0; v <= maxV; v += maxV > 7 ? 2 : 1){ g.beginPath(); g.moveTo(ml, Y(v)); g.lineTo(w - mr, Y(v)); g.stroke(); g.fillText(`${v} m`, 2, Y(v) + 3); }
+  for (let x = 0; x <= JANELA; x += 12) g.fillText(x === JANELA ? 'agora' : `-${JANELA - x}h`, X(x) - (x === JANELA ? 26 : 9), h - 5);
+  COTA_CIDADE.forEach((c, k) => { g.strokeStyle = STATUS[k + 1].cor; g.globalAlpha = .45; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(ml, Y(c)); g.lineTo(w - mr, Y(c)); g.stroke(); });
+  g.setLineDash([]); g.globalAlpha = 1;
+  SERIES.forEach((s, k) => {
+    const a = dados[k];
+    g.strokeStyle = s.cor; g.lineWidth = s.forte ? 2.6 : 1.6;
+    g.beginPath(); let pen = false;
+    a.forEach((v, i) => { if (v == null){ pen = false; return; } const x = X(i * .25); pen ? g.lineTo(x, Y(v)) : g.moveTo(x, Y(v)); pen = true; });
+    g.stroke();
+  });
+  g.strokeStyle = '#1d2b33'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(X(t), mt); g.lineTo(X(t), h - mb); g.stroke();
+  const nc = leituraM(E.sp664, t);
+  if (nc != null){ g.fillStyle = '#d9462b'; g.beginPath(); g.arc(X(t), Y(nc), 4, 0, Math.PI * 2); g.fill(); }
+}
+function irParaGrafico(ev){
+  const r = gcv.getBoundingClientRect(), x = ev.clientX - r.left;
+  t = clamp((x - 30) / (r.width - 38) * JANELA, 0, JANELA); precisa = true;
+}
+gcv.addEventListener('pointerdown', ev => { irParaGrafico(ev); gcv.setPointerCapture(ev.pointerId); });
+gcv.addEventListener('pointermove', ev => { if (ev.buttons) irParaGrafico(ev); });
+
+/* ---------- controles ---------- */
+let precisa = true;
+$('#play').onclick = () => {
+  if (!tocando && aoVivo()) t = 0;
+  tocando = !tocando; $('#play').textContent = tocando ? '❚❚' : '▶'; $('#play').setAttribute('aria-label', tocando ? 'Pausar' : 'Rever as últimas 48 horas');
+};
+$('#agora').onclick = () => { t = JANELA; tocando = false; $('#play').textContent = '▶'; precisa = true; };
+$('#t').oninput = e => { t = +e.target.value; precisa = true; };
+document.querySelectorAll('.vel button').forEach(b => b.onclick = () => {
+  vel = +b.dataset.v; document.querySelectorAll('.vel button').forEach(x => x.setAttribute('aria-pressed', x === b));
+});
+$('#painel-btn').onclick = () => {
+  const f = document.body.classList.toggle('sem-painel');
+  $('#painel-btn').textContent = f ? '‹ Painel' : 'Esconder ›';
+  $('#painel-btn').setAttribute('aria-expanded', !f);
+  setTimeout(prepararVista, 260);
+};
+setInterval(() => atualizarLeituras().catch(() => {}), 5 * 60e3);   // novas leituras a cada 5 min
+
+/* zoom e arrasto */
+const cena = $('#cena'), toques = new Map(); let pinca = null;
+cena.addEventListener('wheel', e => {
+  e.preventDefault(); const r = cv.getBoundingClientRect();
+  zoomEm(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .0016)));
+  document.body.classList.add('mexeu');
+}, {passive: false});
+cena.addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) return;
+  toques.set(e.pointerId, {x: e.clientX, y: e.clientY}); cena.setPointerCapture(e.pointerId); cena.classList.add('arrastando');
+  if (toques.size === 2){ const [a, b] = [...toques.values()]; pinca = {d: Math.hypot(a.x - b.x, a.y - b.y)}; }
+});
+cena.addEventListener('pointermove', e => {
+  const ant = toques.get(e.pointerId); if (!ant) return;
+  const r = cv.getBoundingClientRect();
+  if (toques.size === 1){
+    camX -= (e.clientX - ant.x) / S; camY += (e.clientY - ant.y) / S; aplicarCamera();
+  }
+  toques.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (toques.size === 2 && pinca){
+    const [a, b] = [...toques.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+    zoomEm((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, d / pinca.d); pinca.d = d;
+  }
+  document.body.classList.add('mexeu');
+});
+const soltar = e => { toques.delete(e.pointerId); if (toques.size < 2) pinca = null; if (!toques.size) cena.classList.remove('arrastando'); };
+cena.addEventListener('pointerup', soltar); cena.addEventListener('pointercancel', soltar);
+cena.addEventListener('dblclick', e => { if (e.target.closest('button')) return; const r = cv.getBoundingClientRect(); zoomEm(e.clientX - r.left, e.clientY - r.top, 2); });
+document.querySelectorAll('.zoom button').forEach(b => b.onclick = () => {
+  const [x, y] = centroTela();
+  if (b.dataset.z === 'in') zoomEm(x, y, 1.6); else if (b.dataset.z === 'out') zoomEm(x, y, 1 / 1.6); else zoomInicial();
+});
+let tmr; window.addEventListener('resize', () => { clearTimeout(tmr); tmr = setTimeout(() => { prepararVista(); desenharGrafico(); }, 80); });
+document.addEventListener('keydown', e => { if (e.code === 'Space' && e.target === document.body){ e.preventDefault(); $('#play').click(); } });
+
+/* ---------- laço ---------- */
+let ult = performance.now(), tPainel = -1;
+function quadro(agora){
+  const dt = Math.min(.1, (agora - ult) / 1000); ult = agora; relogioReal += dt;
+  if (tocando){ t = Math.min(JANELA, t + dt * vel * 1.2); if (t >= JANELA){ tocando = false; $('#play').textContent = '▶'; } precisa = true; }
+  avancarDetalhe();
+  if (precisa){ atualizarAgua(); precisa = false; }
+  desenhar(dt);
+  if (Math.abs(t - tPainel) > .049 || tPainel < 0){ atualizarPainel(); tPainel = t; }
+  requestAnimationFrame(quadro);
+}
+t = JANELA;
+base.gerarLinhas(0, base.nv); base.finalizar(); gerarCidade(); montarRegua(); prepararVista(); atualizarAgua(); atualizarPainel();
+requestAnimationFrame(quadro);
+carregarDados();
+</script>
+</body>
+</html>
