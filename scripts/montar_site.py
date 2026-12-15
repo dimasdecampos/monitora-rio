@@ -18,6 +18,7 @@ Uso:  python scripts/montar_site.py
 """
 import html
 import json
+import re
 import shutil
 import sys
 from datetime import date
@@ -67,6 +68,8 @@ def painel_com_seo(modelo, b, cfg):
     h1 = '<h1 class="so-leitor" id="tituloPagina">Nível do rio em tempo real</h1>'
     if h1 not in modelo:
         sys.exit("modelos/painel.html: o título da página (h1) mudou; atualize painel_com_seo em montar_site.py")
+    if not (PUBLIC / b["id"] / "bacia" / "index.html").exists():   # só os rios com mapa da bacia têm o atalho no menu
+        modelo = re.sub(r'[ \t]*<a href="bacia/" id="menuBacia">[^<]*</a>\r?\n', "", modelo)
     return (modelo.replace(antigo_t, f"<title>{t}</title>", 1)
             .replace(antigo_d, f'<meta name="description" content="{d}">\n{extra}', 1)
             .replace(h1, h1.replace("Nível do rio em tempo real", html.escape(f"Nível do {cfg['rio']} em {cfg['cidade']} em tempo real")), 1))
