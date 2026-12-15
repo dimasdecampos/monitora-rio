@@ -343,6 +343,7 @@ const EST = [
 for (const e of EST) e.uv = geo(...e.ll);
 for (const e of EST){ e.R = RIO[e.rio]; e.s = pertoNoRio(e.R, e.uv[0], e.uv[1])[1]; }
 const E = Object.fromEntries(EST.map(e => [e.cod, e]));
+E.sp664.s = pertoNoRio(E.sp664.R, .335, .235)[1];   // na ilustração a Passarela fica bem no meio da cidade (a lente do mapa a deslocava para jusante); a do Ribeira fica um pouco antes
 /* pluviômetros da SP Águas que só medem chuva (sem régua de nível): mostram a nuvem quando choveu */
 const PLUVIOS = [
   {cod:'chuva-campos', id:'28546', curto:'Campos de Cunha', ll:[-22.9167, -44.8167]},
