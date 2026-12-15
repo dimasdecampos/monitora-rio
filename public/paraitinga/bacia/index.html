@@ -224,6 +224,7 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
     <div class="fg-grade"><div class="fg-col">
     <div class="tiles" id="fg-tiles"></div>
     <div class="cotas" id="fg-cotas"></div>
+    <div class="nota-f" id="fg-cotas-nota"></div>
     <h3>Nível nas últimas 48 horas</h3>
     <div class="nota-f" id="fg-nota48"></div>
     <canvas id="fg-horas"></canvas>
@@ -488,6 +489,8 @@ async function carregarDados(){
       e.extCm = c.extravasamento ?? null; e.horas = m.rio_acima?.horas_ate_cidade ?? null;
     }
     if (E.sp664.cotas.every(c => c != null)) COTA_CIDADE = E.sp664.cotas;
+    // na ficha da ANA valem as cotas da Passarela, convertidas para a escala dela (config.json: ANA = 123 + 1,017 × Passarela, em cm)
+    E['58040000'].cotas = COTA_CIDADE.map(c => 1.23 + 1.017 * c);
   } catch {}
   await Promise.all(EST.map(async e => {
     try {
@@ -549,9 +552,10 @@ async function viaAna(e, ini){
     if (mm != null && mm >= 0 && mm <= 50) chu.push([ms, mm]);
   }
   if (!niv.length) return;
-  chu.sort((a, b) => a[0] - b[0]); guardar(e.cod, niv, chu);
+  chu.sort((a, b) => a[0] - b[0]); guardar(e.cod, niv, chu); e.vivo = true;
   ultimaLeitura = Math.max(ultimaLeitura || 0, LEIT[e.cod].ms.at(-1));
   tPrep = null; serieCache = picoCache = null; precisa = true; tPainel = -1;
+  if (FG.e === e) abrirFicha(e.cod);                 // ficha aberta antes de a ANA responder: atualiza
 }
 async function viaHistorico(e, ini){
   const meses = [];
@@ -1282,7 +1286,7 @@ function resumoDiario(e){
   if (L?.ms.length) for (const k of [chaveDia(agora - 864e5), hoje]){
     const ini = Date.parse(k + 'T03:00:00Z');                 // 00:00 de Brasília
     if (L.ms[0] > ini + 36e5) continue;                       // a janela ao vivo não cobre o começo desse dia
-    const esp = k === hoje ? hAtual : 24, horas = new Set(); let mx = -1, mn = 1e9, soma = 0, nn = 0, chuva = 0;
+    const esp = k !== hoje ? 24 : e.ana && !e.vivo ? Math.max(0, Math.floor((L.ms.at(-1) - ini) / 36e5)) : hAtual, horas = new Set(); let mx = -1, mn = 1e9, soma = 0, nn = 0, chuva = 0;
     L.ms.forEach((ms, i) => {
       if (ms < ini || ms >= ini + 864e5) return;
       const h = Math.floor((ms - ini) / 36e5); if (h < esp) horas.add(h);
@@ -1330,9 +1334,10 @@ function abrirFicha(cod){
   const nomesCota = ['Atenção', 'Alerta', 'Emergência', 'Transbordamento'];
   const cs = (e.cotas || []).map((c, k) => c == null ? '' : `<span style="background:${STATUS[k + 1].cor}">${nomesCota[k]} ${fmt(c)} m</span>`).join('');
   $('#fg-cotas').innerHTML = cs || '<span style="background:#557584">Esta régua não tem cotas oficiais</span>';
+  $('#fg-cotas-nota').textContent = e.ana ? 'Cotas da Passarela convertidas para a escala da régua da ANA (ela marca cerca de 1,23 m a mais; erro típico de 7 cm). Não são as cotas próprias da ANA.' : '';
   $('#fg-periodos').innerHTML = [7, 15, 30, 90].map(n => `<button data-n="${n}" class="${n === FG.n ? 'on' : ''}">${n} dias</button>`).join('');
   $('#fg-periodos').onclick = ev => { const b = ev.target.closest('button'); if (!b) return; FG.n = +b.dataset.n; FG.sel = -1; abrirPeriodo(); };
-  $('#fg-rodape').textContent = [m.observacao, m.historico_desde ? `Histórico guardado desde ${m.historico_desde}.` : null,
+  $('#fg-rodape').textContent = [e.ana ? null : m.observacao, m.historico_desde ? `Histórico guardado desde ${m.historico_desde}.` : null,
     `Falha = hora do dia em que a régua não mandou nenhuma leitura. Dados provisórios da ${e.ana ? 'ANA' : 'SP Águas'}.`].filter(Boolean).join(' ');
   $('#ficha-fundo').classList.add('aberta');
   document.body.style.overflow = 'hidden';
@@ -1370,7 +1375,9 @@ function desenharHoras(){
   const [um, uv] = pts.at(-1); g.fillStyle = '#1d5f93'; g.beginPath(); g.arc(X(um), Y(uv), 3.5, 0, 7); g.fill();
   g.fillStyle = '#6b7c85'; g.textAlign = 'center';
   for (const hh of [48, 36, 24, 12, 0]){ const x = X(fim - hh * 36e5); g.textAlign = hh === 48 ? 'left' : hh === 0 ? 'right' : 'center'; g.fillText(hh ? `-${hh} h` : 'agora', x, h - 5); }
-  $('#fg-nota48').innerHTML = horasFalha > 0
+  $('#fg-nota48').innerHTML = e.ana && !e.vivo
+    ? 'A leitura ao vivo da ANA ainda não chegou: o gráfico mostra a cópia salva no site, e o trecho final em vermelho não é falha da régua.'
+    : horasFalha > 0
     ? `Em <b class="ruim">${HOR(horasFalha)}</b> das últimas 48 a régua não mandou leitura (trechos em vermelho).`
     : 'A régua mandou leituras em todas as últimas 48 horas.';
 }
