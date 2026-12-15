@@ -161,7 +161,7 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
         <span class="sw" style="background:#3d7fb5;border-radius:50%"></span><span>Régua com o rio estável</span>
         <span class="sw" style="background:#2e9e5b;border-radius:50%"></span><span>Régua com o rio baixando</span>
       </div>
-      <p class="nota">Níveis e chuva medidos pelas réguas da SP Águas (dados provisórios, podem ter falhas). A cor de cada régua mostra a tendência da última hora (vermelho subindo, azul estável, verde baixando). O mapa é uma ilustração fora de escala: a água desenhada fora do leito é uma aproximação feita a partir do nível das réguas, não um mapa de inundação. Traçado dos rios: OpenStreetMap (© colaboradores, ODbL), simplificado; o trecho entre a régua de Catuçaba e o início do Chapéu mapeado, e o caminho dentro da represa, são aproximados. Em emergência ligue para a Defesa Civil (199).</p>
+      <p class="nota">Níveis e chuva medidos pelas réguas da SP Águas (dados provisórios, podem ter falhas). A chuva também vem dos pluviômetros de Campos de Cunha e do Bairro do Pinga, e só aparece quando choveu ou está chovendo. A cor de cada régua mostra a tendência da última hora (vermelho subindo, azul estável, verde baixando). O mapa é uma ilustração fora de escala: a água desenhada fora do leito é uma aproximação feita a partir do nível das réguas, não um mapa de inundação. Traçado dos rios: OpenStreetMap (© colaboradores, ODbL), simplificado; o trecho entre a régua de Catuçaba e o início do Chapéu mapeado, e o caminho dentro da represa, são aproximados. Em emergência ligue para a Defesa Civil (199).</p>
     </div>
   </aside>
 </main>
@@ -318,6 +318,12 @@ const EST = [
 for (const e of EST) e.uv = geo(...e.ll);
 for (const e of EST){ e.R = RIO[e.rio]; e.s = pertoNoRio(e.R, e.uv[0], e.uv[1])[1]; }
 const E = Object.fromEntries(EST.map(e => [e.cod, e]));
+/* pluviômetros da SP Águas que só medem chuva (sem régua de nível): mostram a nuvem quando choveu */
+const PLUVIOS = [
+  {cod:'chuva-campos', id:'28546', curto:'Campos de Cunha', ll:[-22.9167, -44.8167]},
+  {cod:'chuva-pinga',  id:'35509', curto:'Bairro do Pinga', ll:[-23.2202, -45.1442]},
+].map(f => ({...f, uv:geo(...f.ll)}));
+const FONTES = [...EST, ...PLUVIOS];
 
 /* ---------- níveis reais das réguas (SP Águas) ----------
    t = horas desde o início da janela (0 = 48 h atrás, 48 = agora) */
@@ -429,7 +435,7 @@ function guardar(cod, pontos, chuva){ // pontos: [[ms, cm]] — descarta saltos 
   LEIT[cod] = {ms, cm, chuva: chuva || []};
 }
 async function viaSibh(fim, ini){
-  const ids = EST.flatMap(e => [e.meta?.id_nivel, e.meta?.id_chuva]).filter(Boolean);
+  const ids = [...EST.flatMap(e => [e.meta?.id_nivel, e.meta?.id_chuva]), ...PLUVIOS.map(f => f.id)].filter(Boolean);
   const lotes = []; for (let k = 0; k < ids.length; k += 10) lotes.push(ids.slice(k, k + 10));
   const resp = await Promise.all(lotes.map(async l => {
     const r = await fetch(`${URL_SIBH}?${l.map(i => `station_prefix_ids[]=${i}`).join('&')}&start_date=${isoUTC(new Date(ini))}&end_date=${isoUTC(new Date(fim + 36e5))}`, {signal: AbortSignal.timeout?.(30e3)});
@@ -444,6 +450,10 @@ async function viaSibh(fim, ini){
     const niv = (porId[e.meta?.id_nivel] || []).map(m => [quando(m), +m.value]);
     const chu = (porId[e.meta?.id_chuva] || []).map(m => [quando(m), +m.value]).filter(([, v]) => v >= 0 && v <= 50);
     if (niv.length){ guardar(e.cod, niv, chu); algum++; }
+  }
+  for (const f of PLUVIOS){
+    const chu = (porId[f.id] || []).map(m => [quando(m), +m.value]).filter(([, v]) => v >= 0 && v <= 50);
+    if (chu.length) LEIT[f.cod] = {ms: [], cm: [], chuva: chu};
   }
   return algum;
 }
@@ -794,16 +804,16 @@ function desenharRepresa(){
 }
 
 /* chuva real: nuvem sobre cada régua que registrou chuva na última hora */
-const GOTAS = EST.map(e => Array.from({length: 150}, () => {
+const GOTAS = FONTES.map(e => Array.from({length: 150}, () => {
   const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * .14;
   return {u: e.uv[0] + Math.cos(a) * r / AX, v: e.uv[1] + Math.sin(a) * r * .9, f: Math.random(), vel: .8 + Math.random() * .6};
 }));
-const NUVENS = EST.map(e => Array.from({length: 8}, (_, k) => {
+const NUVENS = FONTES.map(e => Array.from({length: 8}, (_, k) => {
   const a = k / 8 * Math.PI * 2 + Math.random(), r = (k ? .45 + Math.random() * .5 : 0) * .1;
   return {u: e.uv[0] + Math.cos(a) * r / AX, v: e.uv[1] + Math.sin(a) * r * .8, s: .55 + Math.random() * .45};
 }));
 function desenharChuva(ocupados){
-  EST.forEach((e, ci) => {
+  FONTES.forEach((e, ci) => {
     const mm = chuvaHora(e.cod, t); if (mm < .4) return;
     const I = clamp(mm / 15, .25, 1.3), raio = .06 + .07 * clamp(mm / 20, 0, 1);
     ctx.save();
@@ -825,7 +835,7 @@ function desenharChuva(ocupados){
     }
     ctx.stroke();
     const c = proj(...e.uv);
-    colocar(ocupados, c[0], c[1] - 30, [`🌧 ${fmt1(mm)} mm na última hora`], '#33424bdd', '#fff', 11.5, [[0, 0], [0, -30], [0, 70]]);
+    colocar(ocupados, c[0], c[1] - 30, [`🌧 ${fmt1(mm)} mm na última hora`, ...(e.id ? [e.curto] : [])], '#33424bdd', '#fff', 11.5, [[0, 0], [0, -30], [0, 70]]);
     ctx.restore();
   });
 }
@@ -984,7 +994,7 @@ function fase(){
   } else fr.push('Rio acima as réguas não mostram subida forte.');
   const ch = leituraM(E.sp489, t), stc = ch == null ? -1 : statusDe(ch, E.sp489.cotas);
   if (stc >= 1) fr.push(`O Ribeirão do Chapéu está alto (${fmt(ch)} m, ${STATUS[stc].nome.toLowerCase()}). Cheio, ele segura a água do Paraitinga logo abaixo do centro e o rio pode subir mais na cidade.`);
-  const chove = EST.filter(e => chuvaHora(e.cod, t) >= 1).map(e => `${e.curto} (${fmt1(chuvaHora(e.cod, t))} mm)`);
+  const chove = FONTES.filter(e => chuvaHora(e.cod, t) >= 1).map(e => `${e.curto} (${fmt1(chuvaHora(e.cod, t))} mm)`);
   if (chove.length) fr.push(`Choveu na última hora: ${chove.join(', ')}.`);
   const tit = st === 0 ? (sobem.length ? 'Normal no centro, subindo rio acima' : 'Rio dentro do normal') : `${STATUS[st].nome} no centro`;
   return [tit, fr.join(' ')];
