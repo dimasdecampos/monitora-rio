@@ -185,6 +185,27 @@
   .area-g { position: relative; height: 300px; touch-action: pan-y; }
   /* gráfico em tela cheia (como um modal): nível atual em destaque, o gráfico ocupa o resto */
   .btn-cheio { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 10px; background: var(--superficie-2); color: var(--tinta); font: inherit; font-size: 13px; font-weight: 600; padding: 8px 10px; cursor: pointer; }
+  /* título, "Tela cheia" e a setinha sempre na mesma linha, também no celular */
+  #cardGrafico > .cab { flex-wrap: nowrap; align-items: center; }
+  #cardGrafico > .cab > div { min-width: 0; }
+  #cardGrafico > .cab > .lado { flex: none; }
+  .btn-cheio { white-space: nowrap; }
+  /* celular: botões do topo menores, para o nome do rio não quebrar */
+  @media (max-width: 520px) {
+    .barra-in { padding-left: 12px; padding-right: 12px; gap: 6px; }
+    .barra-in .dir { gap: 6px; }
+    .barra-in .hamb { width: 36px; height: 36px; }
+    .seletor { gap: 8px; }
+    .seletor small, .seletor strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  }
+  @media (max-width: 899px) { .barra-in .btn-tema { display: none; } }
+  /* título do gráfico numa linha só, também nas telas estreitas */
+  #cardGrafico > .cab h2 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  @media (max-width: 380px) {
+    /* tela muito estreita: só o ícone, para o título caber inteiro */
+    #cardGrafico:not(.cheio) #btnCheio { padding: 9px; }
+    #cardGrafico:not(.cheio) #btnCheio span { display: none; }
+  }
   .btn-chuva { display: none; }
   body.grafico-cheio { overflow: hidden; }
   #cardGrafico.cheio { position: fixed; inset: 0; z-index: 100; margin: 0; border: 0; border-radius: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column;
@@ -486,6 +507,7 @@
   .menu { display: none; }
   .menu a { text-decoration: none; color: var(--tinta-2); font-weight: 600; font-size: 14.5px; padding: 8px 12px; border-radius: 10px; white-space: nowrap; }
   .menu a:hover { background: var(--superficie-2); color: var(--tinta); }
+  .menu button { border: 0; background: none; color: var(--tinta-2); font: inherit; font-weight: 600; font-size: 16px; text-align: left; padding: 12px; border-radius: 10px; cursor: pointer; }
   .menu a[aria-current="page"] { color: var(--tinta); background: var(--superficie-2); }
   .hamb { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: var(--superficie-2); color: var(--tinta); cursor: pointer; }
   /* sininho: bolinha azul = avisos ainda desligados; verde e cheio = ligados */
@@ -555,6 +577,7 @@
       <a href="tv.html">Modo TV</a>
       <a href="#avisos" id="menuAvisos" class="so-celular">Receber avisos</a>
       <a href="../">Outros rios</a>
+      <button type="button" id="temaMenu" class="so-celular">◐ Tema claro / escuro</button>
     </nav>
     <div class="dir">
       <span class="vivo" id="vivo"><i></i><span id="vivoTxt">Carregando…</span></span>
@@ -3378,13 +3401,15 @@ async function iniciar() {
   $("#cardImpacto").addEventListener("abriu", redimensionar);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => desenharTudo());
   // tema: sem escolha, segue o aparelho; o botão grava a escolha (chave própria: o modo TV tem a dele)
-  $("#btnTema").onclick = () => {
+  const mudarTema = () => {
     const raiz = document.documentElement;
     const escuro = raiz.dataset.theme ? raiz.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     raiz.dataset.theme = escuro ? "light" : "dark";
     try { localStorage.setItem("monitor-tema-painel", raiz.dataset.theme); } catch {}
     desenharTudo();
   };
+  $("#btnTema").onclick = mudarTema;
+  $("#temaMenu").onclick = () => { $("#menu").classList.remove("aberto"); $("#btnMenu").setAttribute("aria-expanded", "false"); mudarTema(); };
 
   await trocarEstacao(estado.estacao);
   setInterval(atualizarAoVivo, 5 * 60e3);
