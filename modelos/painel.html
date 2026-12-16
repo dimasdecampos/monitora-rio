@@ -8,6 +8,7 @@
 <title>Monitor do Rio</title>
 <meta name="description" content="Nível, chuva, previsão e avisos de cheia em tempo real, com dados da SP Águas e da ANA">
 <link rel="manifest" href="manifest.webmanifest">
+<script>try { const t = localStorage.getItem("monitor-tema-painel"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
 <script>
 // Aberto como app (instalado ou da Play Store)? Marca o <html> para o visual de app e, uma vez por sessão, a abertura animada.
 (() => { try {
@@ -182,6 +183,34 @@
   }
 
   .area-g { position: relative; height: 300px; touch-action: pan-y; }
+  /* gráfico em tela cheia (como um modal): nível atual em destaque, o gráfico ocupa o resto */
+  .btn-cheio { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 10px; background: var(--superficie-2); color: var(--tinta); font: inherit; font-size: 13px; font-weight: 600; padding: 8px 10px; cursor: pointer; }
+  .btn-chuva { display: none; }
+  body.grafico-cheio { overflow: hidden; }
+  #cardGrafico.cheio { position: fixed; inset: 0; z-index: 100; margin: 0; border: 0; border-radius: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column;
+    padding: calc(10px + env(safe-area-inset-top)) 12px calc(8px + env(safe-area-inset-bottom)); background: var(--superficie); }
+  #cardGrafico.cheio > .cab { flex: none; flex-wrap: nowrap; justify-content: flex-end; margin-bottom: 8px; cursor: default; }
+  #cardGrafico.cheio > .cab > div, #cardGrafico.cheio > .cab .seta-exp { display: none; }
+  #cardGrafico.cheio > .cab .lado { display: flex; gap: 8px; }
+  #cardGrafico.cheio .btn-chuva { display: inline-flex; }
+  #cardGrafico.cheio > .corpo { flex: 1 0 auto; display: flex; flex-direction: column; }
+  #cardGrafico.cheio .corpo > * { flex: none; }
+  #cardGrafico.cheio .area-g { flex: 1 1 0; height: auto; min-height: 260px; }
+  #cardGrafico.cheio .area-chuva { height: 17vh; }
+  /* gráfico e navegação (arrastar e zoom); sem o quadro de leitura e as legendas */
+  #cardGrafico.cheio :is(.leitura, .leg-agora, .leg-chuva, .anos) { display: none; }
+  #cardGrafico.cheio .nav { height: 40px; margin-top: 6px; }
+  #cardGrafico.cheio .nav-dica { margin-top: 2px; }
+  #cardGrafico.cheio.sem-chuva #boxChuva { display: none; }
+  @media (min-width: 900px) {
+    /* botões todos numa linha no topo: escolhas à esquerda, chuva e fechar à direita */
+    #cardGrafico.cheio > .cab { position: absolute; top: calc(26px + env(safe-area-inset-top)); right: 12px; margin: 0; z-index: 2; }
+    #cardGrafico.cheio details.filtros { margin: 0; padding: 0 290px 0 0; min-height: 44px; border: 0; }
+    #cardGrafico.cheio > .cab .btn-cheio { height: 40px; }
+    #cardGrafico.cheio details.filtros::details-content { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    #cardGrafico.cheio details.filtros :is(.controles, .seg.grande) { margin: 0; }
+    #cardGrafico.cheio details.filtros .seg.grande { width: auto; }
+  }
   .area-chuva { position: relative; height: 92px; margin-top: 2px; touch-action: pan-y; }
   .area-chuva .rot-chuva { position: absolute; left: 50px; top: 0; font-size: 12px; color: var(--tinta-3); font-weight: 600; pointer-events: none; }
 
@@ -453,6 +482,7 @@
   /* ---------- menu e vistas ---------- */
   body[data-vista="inicio"] [data-vista="graficos"], body[data-vista="graficos"] [data-vista="inicio"] { display: none !important; }
   .barra-in .dir { display: flex; align-items: center; gap: 8px; flex: none; }
+  .btn-tema { display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: var(--superficie-2); color: var(--tinta); cursor: pointer; flex: none; }
   .menu { display: none; }
   .menu a { text-decoration: none; color: var(--tinta-2); font-weight: 600; font-size: 14.5px; padding: 8px 12px; border-radius: 10px; white-space: nowrap; }
   .menu a:hover { background: var(--superficie-2); color: var(--tinta); }
@@ -528,6 +558,7 @@
     </nav>
     <div class="dir">
       <span class="vivo" id="vivo"><i></i><span id="vivoTxt">Carregando…</span></span>
+      <button class="btn-tema" id="btnTema" type="button" aria-label="Mudar entre tema claro e escuro" title="Tema claro ou escuro"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="1.7" fill="none"/><path d="M10 3a7 7 0 0 1 0 14Z" fill="currentColor"/></svg></button>
       <button class="hamb sino" id="btnSino" aria-label="Receber avisos" title="Receber avisos"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6a5 5 0 0 0-5 5v3.1l-1.5 2.9v.9h13v-.9L15 10.7V7.6a5 5 0 0 0-5-5Z" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round"/><path d="M8.2 16.6a1.9 1.9 0 0 0 3.6 0" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round"/></svg></button>
       <button class="hamb" id="btnMenu" aria-label="Abrir menu" aria-expanded="false" aria-controls="menu"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg></button>
     </div>
@@ -584,7 +615,7 @@
 
   <div class="direita">
   <section class="card grafico recolhivel" id="cardGrafico">
-    <div class="cab" role="button" tabindex="0" aria-expanded="true"><div><h2>Nível e chuva</h2><p class="sub">Últimos dias ou comparação entre anos</p></div><span class="lado"><span class="seta-exp" aria-hidden="true"></span></span></div>
+    <div class="cab" role="button" tabindex="0" aria-expanded="true"><div><h2>Nível e chuva</h2><p class="sub">Últimos dias ou comparação entre anos</p></div><span class="lado"><button type="button" class="btn-cheio btn-chuva" id="btnChuvaTela" aria-pressed="false">Esconder chuva</button><button type="button" class="btn-cheio" id="btnCheio" aria-label="Gráfico em tela cheia" title="Tela cheia"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Tela cheia</span></button><span class="seta-exp" aria-hidden="true"></span></span></div>
     <div class="corpo">
     <details class="filtros" id="filtros">
       <summary><span id="filtrosResumo">Filtros</span></summary>
@@ -1187,6 +1218,7 @@ const pluginHoje = {
     const { ctx, chartArea: a, scales: { x } } = c;
     if (op.x < x.min || op.x > x.max) return;
     const px = Math.round(x.getPixelForValue(op.x)) + .5;
+    if (op.rotulo === "agora" && c.canvas.closest("#cardGrafico.cheio")) return etiquetaNivel(c, px);
     ctx.save(); ctx.font = "700 11px system-ui";
     const w = ctx.measureText(op.rotulo).width + 12, lx = Math.min(Math.max(px - w / 2, a.left), a.right - w);
     ctx.fillStyle = tok("--tinta-2"); ctx.beginPath(); ctx.roundRect(lx, a.top + 2, w, 17, 8); ctx.fill();
@@ -1194,6 +1226,21 @@ const pluginHoje = {
     ctx.restore();
   },
 };
+// em tela cheia, a etiqueta da linha "agora" leva o nível atual e a tendência (textos do cartão "Agora")
+function etiquetaNivel(c, px) {
+  const { ctx, chartArea: a } = c, num = $("#hNum").textContent.replace(/m$/, " m");
+  const tend = [...$("#hTend").children].map(e => e.textContent).join(" "), baixo = `agora${tend ? " · " + tend : ""}`;
+  const grande = Math.round(Math.min(46, Math.max(28, c.width / 30)));
+  ctx.save(); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = `800 ${grande}px system-ui`; const w1 = ctx.measureText(num).width;
+  ctx.font = "700 13px system-ui"; const w = Math.max(w1, ctx.measureText(baixo).width) + 28, h = grande + 30;
+  const lx = Math.min(Math.max(px - w / 2, a.left), a.right - w), ly = Math.max(2, a.top - h - 4);
+  ctx.fillStyle = tok("--elevado"); ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--cor-status").trim() || tok("--tinta-2");
+  ctx.lineWidth = 3; ctx.beginPath(); ctx.roundRect(lx, ly, w, h, 12); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = tok("--tinta"); ctx.font = `800 ${grande}px system-ui`; ctx.fillText(num, lx + w / 2, ly + grande / 2 + 5);
+  ctx.fillStyle = tok("--tinta-2"); ctx.font = "700 13px system-ui"; ctx.fillText(baixo, lx + w / 2, ly + h - 13);
+  ctx.restore();
+}
 const pluginRotuloFinal = {
   id: "rotuloFinal",
   afterDatasetsDraw(c) {
@@ -1732,6 +1779,7 @@ function desenharAgora(manterJanela) {
   op.scales.y.ticks.callback = v => fmt(v, 1);
   op.plugins.cotas = { ativo: true };
   op.plugins.hoje = { x: Date.now(), rotulo: "agora" };
+  if ($("#cardGrafico").classList.contains("cheio")) op.layout.padding.top = 82;   // lugar da etiqueta com o nível
   const grad = ctx => { const { ctx: g, chartArea: a } = ctx.chart; if (!a) return null; const gr = g.createLinearGradient(0, a.top, 0, a.bottom);
     gr.addColorStop(0, tok("--s1") + "40"); gr.addColorStop(1, tok("--s1") + "00"); return gr; };
   const ds = [
@@ -3136,7 +3184,7 @@ function marcarControles() {
 function salvarURL() {
   const p = new URLSearchParams({ estacao: estado.estacao, modo: estado.modo });
   if (estado.modo === "comparar") { p.set("de", estado.de); p.set("ate", estado.ate); p.set("medida", estado.metrica); }
-  history.replaceState(null, "", "?" + p + location.hash);
+  history.replaceState(history.state, "", "?" + p + location.hash);
 }
 function desenharTudo() {
   marcarControles();
@@ -3154,6 +3202,34 @@ function desenharGraficos() {
   if (!graficosSujos || !cache[estado.estacao]) return;
   graficosSujos = false;
   desenharLinhas(); desenharCheias(); desenharCalor(); desenharPermanencia(); desenharMemoria(); desenharVisoes();
+}
+// gráfico em tela cheia: abre por cima da página; fecha no botão, no Esc ou no "voltar" do celular
+function telaCheiaGrafico() {
+  const card = $("#cardGrafico"), cab = card.querySelector(".cab"), btn = $("#btnCheio"), bChuva = $("#btnChuvaTela"), rotulo = btn.querySelector("span");
+  const chuva = esconder => {
+    card.classList.toggle("sem-chuva", esconder); bChuva.setAttribute("aria-pressed", esconder);
+    bChuva.textContent = esconder ? "Mostrar chuva" : "Esconder chuva";
+  };
+  const mostrar = sim => {
+    if (sim && card.querySelector(".corpo").hidden) cab.click();   // cartão recolhido: abre antes
+    card.classList.toggle("cheio", sim); document.body.classList.toggle("grafico-cheio", sim);
+    rotulo.textContent = sim ? "Fechar" : "Tela cheia";
+    btn.title = sim ? "Voltar ao painel" : "Tela cheia"; btn.setAttribute("aria-label", sim ? "Fechar a tela cheia" : "Gráfico em tela cheia");
+    requestAnimationFrame(() => { redimensionar(); if (estado.modo === "agora") desenharAgora(true); });
+  };
+  const fechar = () => { mostrar(false); if (history.state?.graficoCheio) history.back(); };   // fecha já e tira a entrada do "voltar"
+  btn.onclick = ev => {
+    ev.stopPropagation();   // não recolhe o cartão
+    if (card.classList.contains("cheio")) return fechar();
+    history.pushState({ graficoCheio: true }, ""); mostrar(true);
+  };
+  btn.onkeydown = ev => ev.stopPropagation();
+  cab.addEventListener("click", ev => { if (card.classList.contains("cheio") && !ev.target.closest("button")) ev.stopImmediatePropagation(); }, true);
+  addEventListener("popstate", () => { if (card.classList.contains("cheio") && !history.state?.graficoCheio) mostrar(false); });
+  addEventListener("keydown", ev => { if (ev.key === "Escape" && card.classList.contains("cheio")) fechar(); });
+  bChuva.onkeydown = ev => ev.stopPropagation();
+  bChuva.onclick = ev => { ev.stopPropagation(); const esconder = !card.classList.contains("sem-chuva"); guardar("semChuvaTela", esconder); chuva(esconder); requestAnimationFrame(redimensionar); };
+  chuva(ler("semChuvaTela", false));
 }
 function redimensionar() { Object.values(graficos).forEach(c => c?.resize?.()); mapa?.invalidateSize(); }
 function mostrarVista(v) {
@@ -3292,8 +3368,17 @@ async function iniciar() {
   };
   $("#cardPerm").addEventListener("abriu", desenharPermanencia);
   $("#cardGrafico").addEventListener("abriu", redimensionar);
+  telaCheiaGrafico();
   $("#cardImpacto").addEventListener("abriu", redimensionar);
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => desenharTudo());
+  // tema: sem escolha, segue o aparelho; o botão grava a escolha (chave própria: o modo TV tem a dele)
+  $("#btnTema").onclick = () => {
+    const raiz = document.documentElement;
+    const escuro = raiz.dataset.theme ? raiz.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    raiz.dataset.theme = escuro ? "light" : "dark";
+    try { localStorage.setItem("monitor-tema-painel", raiz.dataset.theme); } catch {}
+    desenharTudo();
+  };
 
   await trocarEstacao(estado.estacao);
   setInterval(atualizarAoVivo, 5 * 60e3);
