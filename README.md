@@ -381,6 +381,32 @@ subia ~3,5 cm/h até 4,51 m. Em jan/2026, deixando essa cheia fora do treino, ac
 previu 4,46 m em 6 h, e o rio foi a 4,62 m. Barro Vermelho e Cunha já baixavam; a linha não olha a Estrada
 do Ribeira, que é quem segura as últimas horas.
 
+**Conta única do pico em 48 h (desde dez/2026).** Antes, o gráfico desenhava a linha rio acima e o quadro de
+previsão usava, para o "pode chegar a" e as chances das cotas, a maior entre a linha e o modelo de chuva; o robô
+avisava só pelo modelo de chuva. Em 16/12/2026 o quadro dizia "pode chegar a 4,42 m" e a faixa do gráfico parava
+em 3,65 m. Agora há uma conta só (`calcularPrevisao` no painel, `alertas.calcular_previsao` no robô,
+`scripts/testar_previsao.py` confere as duas): a chance de passar de cada nível em 48 h é
+`peso × chance pela linha + (1 − peso) × chance pela chuva`, com peso 0,27 com o rio calmo e 0,77 com o rio
+agitado (> 1,5 m ou ±10 cm em 3 h); sem as réguas rio acima, só a chuva. Dela saem o pico provável (onde a chance
+cai a 50%), o "pode chegar a" (10%), as barras das cotas, o risco, "o que alaga" e os avisos. O gráfico é ajustado
+para que, em 48 h, o ponto mais alto da linha seja o pico provável e o da borda de cima da faixa, o "pode chegar a"
+(a hora do pico continua a da linha rio acima).
+
+Teste (`scripts/modelo_cheias/juntar_previsoes.py`; 2026 de 3 em 3 h, modelo de chuva treinado até 2023, linha e
+pesos refeitos sem o mês testado; nota CRPS em cm, menor é melhor):
+
+| Conta | CRPS, rio agitado | CRPS, rio ≥ alerta | Passou do "pode chegar a" (ideal 10%), ≥ alerta | Cheias avisadas (atenção / alerta / emergência / transb.) | Dias com alarme falso |
+|---|---|---|---|---|---|
+| Só a linha | 14,1 | 9,9 | 21% | 19/19, 12/12, 8/8, 4/4 | 22, 21, 10, 7 |
+| Só a chuva | 19,5 | 20,5 | 13% | 18/19, 12/12, 8/8, 4/4 | 26, 20, 18, 10 |
+| A maior (antiga) | 16,9 | 14,9 | 3% | 19/19, 12/12, 8/8, 4/4 | 31, 27, 22, 13 |
+| **Mistura (atual)** | **13,7** | 10,2 | 12% | 19/19, 12/12, 8/8, 4/4 | 26, 20, 13, 7 |
+
+A antiga exagerava com o rio alto (o rio passou do "pode chegar a" só 3% das vezes, contra 10% esperados). A
+mistura avisou as mesmas cheias com menos alarmes falsos e cerca de 3 h a menos de antecedência. Limite que
+continua: nas subidas grandes (≥ 50 cm em 48 h) todas as contas ficam baixas; o rio passou do "pode chegar a"
+em 38% delas (antiga: 32%). Só 2026 tem as réguas rio acima: os pesos vêm de 19 cheias.
+
 **Como a cheia chega à cidade** (engenharia reversa das cheias de 2020–2026, `scripts/modelo_cheias/anatomia_cheias.py`):
 
 | Régua | Atraso até a Passarela | Correlação |

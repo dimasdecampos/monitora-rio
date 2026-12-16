@@ -1578,8 +1578,34 @@ function cascataRioAcima(m, ca) {
   for (let h = 0; h < H; h++) { passo("E", ["B", "J"], h); passo("P", ["E"], h); }
   return s.P.slice(t.P + 1).map(v => (v - s.P[t.P]) * 100);
 }
-// cod: régua da cidade em que a linha é desenhada (padrão: a mostrada no gráfico)
-function linhaPrevista(ultimo, cod = estado.estacao) {
+// o gráfico segue a conta única do pico (calcularPrevisao): em 48 h, o ponto mais alto da linha provável fica no
+// pico provável e o da borda de cima da faixa, no "pode chegar a". A subida acima do nível de agora é esticada ou
+// encolhida na mesma proporção (depois das 48 h, o ajuste some em 24 h). Se a linha não sobe e a conta diz que
+// sobe (chuva que as réguas ainda não veem), a subida acompanha a chuva prevista, com 6 h de atraso.
+// k: conversão da régua principal para a mostrada; chuva: a prevista por hora (linhaPrevista)
+function seguirConta(pts, ultimo, k, chuva) {
+  const a = prev.alvos;
+  if (!a || a.ref !== prev.ref) return;
+  const H = 36e5, t48 = ultimo.x + 48 * H;
+  for (const [c, cm] of [["md", a.provavel], ["hi", a.alto]]) {
+    const falta = k * (cm - a.H0) / 100;   // subida da conta, na régua mostrada (m)
+    const sobe = Math.max(0, ...pts.filter(p => p.x <= t48).map(p => p[c] - ultimo.y));
+    if (sobe >= .03) {
+      const f = Math.max(0, falta) / sobe;
+      for (const p of pts) if (p[c] > ultimo.y) p[c] = ultimo.y + (p[c] - ultimo.y) * (p.x <= t48 ? f : f + (1 - f) * Math.min(1, (p.x - t48) / (24 * H)));
+    } else if (falta >= .03) {
+      const ate = t => chuva.filter(q => q.x <= t - 6 * H).reduce((s, q) => s + q.y, 0), total = ate(t48);
+      for (const p of pts) {
+        const r = p.x > t48 ? 1 - (p.x - t48) / (24 * H) : total >= 1 ? ate(p.x) / total : (p.x - ultimo.x) / (48 * H);
+        p[c] = Math.max(p[c], ultimo.y + falta * Math.max(0, Math.min(1, r)));
+      }
+    }
+  }
+  for (const p of pts) { p.hi = Math.max(p.hi, p.md); p.lo = Math.min(p.lo, p.md); }
+}
+// cod: régua da cidade em que a linha é desenhada (padrão: a mostrada no gráfico); cru: sem seguirConta
+// (picoDaLinha, que entra na conta)
+function linhaPrevista(ultimo, cod = estado.estacao, cru = false) {
   const m = prev.modelo, ref = prev.ref, d = prev.dados;
   if (!m?.passarela?.trajetoria || !ref || !d || !REGUAS_CIDADE.includes(cod)) return null;
   // o modelo trabalha na régua principal: converte a variação para a régua mostrada
@@ -1639,6 +1665,7 @@ function linhaPrevista(ultimo, cod = estado.estacao) {
       }
     }
     for (const p of pts) { p.lo = Math.min(p.lo, p.md); p.hi = Math.max(p.hi, p.md); delete p.h; }
+    if (!cru) seguirConta(pts, ultimo, k, chuva);
     return { pts, chuva };
   }
   // cada prazo é uma conta separada: sem chuva prevista entre dois prazos o rio não volta a subir,
@@ -1659,6 +1686,7 @@ function linhaPrevista(ultimo, cod = estado.estacao) {
     pts.push({ x: ultimo.x + h * 36e5, lo: Math.max(piso, Math.min(lo, md)), md: Math.max(piso, md), hi: Math.max(hi, md) });
   }
   pts.push(...mod);
+  if (!cru) seguirConta(pts, ultimo, k, chuva);
   return { pts, chuva };
 }
 function faixaTipica(dias, inicio, fim) {
@@ -2169,19 +2197,32 @@ function chanceDaLinha(pico, L) {
   if (L <= hi) return .1 + .4 * (hi - L) / Math.max(1, hi - md);
   return .1 * Math.exp(-(L - hi) / 15);
 }
-// ---- a conta do quadro de previsão, sem desenhar: o robô faz a mesma (alertas.resumir) para gravar o resumo
-// que aparece enquanto o cálculo ao vivo não chega (scripts/testar_previsao.py confere os dois) ----
-// x = entradas do modelo; fs = chuva de 48 h de cada cenário; picoRA = picoDaLinha ou null;
-// cotas = [{chave, cm}] da mais baixa para a mais alta; extras = faixas da cidade
-function calcularPrevisao(H0, x, fs, picoRA, cotas, extras) {
-  const chance = G => fs.reduce((s, f) => s + chanceDeSubir(H0, x, f, G), 0) / fs.length;
-  const chanceNivel = L => fs.reduce((s, f) => s + chanceDeChegar(H0, x, f, L), 0) / fs.length;
-  // chance de chegar a um nível: a maior entre o modelo de chuva e a faixa da linha rio acima
-  const probs = Object.fromEntries([...cotas, ...extras].map(n => [n.chave, Math.max(chanceNivel(n.cm), chanceDaLinha(picoRA, n.cm))]));
-  // pico provável (50%) e cenário pessimista (10%) — em cm acima do nível atual
-  const subida = alvo => { for (let G = 5; G <= 700; G += 5) if (chance(G) < alvo) return G - 5; return 700; };
-  const g50 = subida(.5), g10 = subida(.1);
-  return { probs, g50, g10, provavel: picoRA ? picoRA.md : H0 + g50, alto: picoRA ? Math.max(picoRA.hi, H0 + g10) : H0 + g10 };
+// ---- a conta do quadro de previsão, sem desenhar: o robô faz a mesma (alertas.calcular_previsao) para os avisos
+// e para gravar o resumo que aparece enquanto o cálculo ao vivo não chega (scripts/testar_previsao.py confere os dois) ----
+// Conta única do pico das próximas 48 h (scripts/modelo_cheias/juntar_previsoes.py): a chance de o rio passar de
+// cada nível mistura a da linha rio acima (peso maior com o rio agitado) e a do modelo de chuva. O pico provável
+// (50%), o "pode chegar a" (10%), as chances das cotas e o ponto mais alto da linha do gráfico saem todos dela.
+// x = entradas do modelo; fs = chuva de 48 h de cada cenário; picoRA = picoDaLinha ou null (sem ela, só a chuva);
+// agitado = rio alto ou mexendo (a regra da faixa da linha); cotas = [{chave, cm}] da mais baixa para a mais alta;
+// extras = faixas da cidade
+function calcularPrevisao(H0, x, fs, picoRA, agitado, cotas, extras) {
+  const pj = prev.modelo.passarela.juntar?.peso_linha;
+  const w = !picoRA ? 0 : pj ? pj[agitado ? "agitado" : "calmo"] : .5;
+  const memo = new Map();
+  const chance = L => {
+    if (L <= H0) return 1;
+    if (!memo.has(L)) memo.set(L, w * chanceDaLinha(picoRA, L) + (1 - w) * (fs.reduce((s, f) => s + chanceDeSubir(H0, x, f, L - H0), 0) / fs.length));
+    return memo.get(L);
+  };
+  // nível (cm) em que a chance cai a alvo: de 5 em 5 cm, com reta entre os passos
+  const nivelCom = alvo => {
+    let p0 = 1;
+    for (let G = 5; G <= 700; G += 5) { const p = chance(H0 + G); if (p < alvo) return H0 + G - 5 + 5 * (p0 - alvo) / (p0 - p); p0 = p; }
+    return H0 + 700;
+  };
+  const probs = Object.fromEntries([...cotas, ...extras].map(n => [n.chave, chance(n.cm)]));
+  return { probs, provavel: nivelCom(.5), alto: nivelCom(.1), peso: w, picoRA,
+           quando: picoRA && picoRA.md > H0 + 3 ? picoRA.x : null };   // hora do pico: a da linha rio acima
 }
 // nível de risco: olha a próxima cota que ainda não foi passada. O gatilho rio acima só vale para a atenção
 function riscoDe(H0, cotas, probs, gatilho) {
@@ -2196,18 +2237,17 @@ function riscoDe(H0, cotas, probs, gatilho) {
     : ["Risco muito alto", "--inundacao"];
   return { risco, proxima, pr, gatilho: g };
 }
-function frasePrevisao(H0, c, picoRA, naRegua) {
-  return picoRA
-    ? (picoRA.md > H0 + 3
-      ? `Pico provável: <strong>${naRegua(picoRA.md)} m</strong> ${quandoTexto(picoRA.x)}`
-      : picoRA.em24 > H0 - 10
-      ? `O mais provável é <strong>ficar perto do nível atual</strong>: cerca de <strong>${naRegua(picoRA.em24)} m</strong> em 24 h`
-      : `O mais provável é <strong>baixar</strong>: cerca de <strong>${naRegua(picoRA.em24)} m</strong> em 24 h`)
-      + (c.alto > Math.max(picoRA.md, H0) + 5 ? `. ${H0 + c.g10 > picoRA.hi ? "Se chover mais que o esperado" : "Num cenário pior"}, pode chegar a <strong>${naRegua(c.alto)} m</strong> nas próximas 48 h (cerca de 1 chance em 10 de passar disso)` : "")
-      + `. <span class="nota-ra">Pelas réguas rio acima e a chuva prevista.</span>`
-    : (c.g50 < 10
-      ? `O rio deve <strong>ficar perto do nível atual</strong> (${naRegua(H0)} m)`
-      : `Pico mais provável: <strong>${naRegua(H0 + c.g50)} m</strong>`) + (c.g10 > c.g50 + 5 ? `; num cenário de mais chuva, pode chegar a <strong>${naRegua(H0 + c.g10)} m</strong>` : "") + ".";
+// frase do quadro: os mesmos números das barras e do gráfico (c = calcularPrevisao)
+function frasePrevisao(H0, c, naRegua) {
+  const ra = c.picoRA;
+  return (c.provavel > H0 + 3
+      ? `Pico provável: <strong>${naRegua(c.provavel)} m</strong> ${c.quando ? quandoTexto(c.quando) : "nas próximas 48 h"}`
+      : !ra ? `O rio deve <strong>ficar perto do nível atual</strong> (${naRegua(H0)} m)`
+      : ra.em24 > H0 - 10
+      ? `O mais provável é <strong>ficar perto do nível atual</strong>: cerca de <strong>${naRegua(ra.em24)} m</strong> em 24 h`
+      : `O mais provável é <strong>baixar</strong>: cerca de <strong>${naRegua(ra.em24)} m</strong> em 24 h`)
+    + (c.alto > Math.max(c.provavel, H0) + 5 ? `. Num cenário pior, pode chegar a <strong>${naRegua(c.alto)} m</strong> nas próximas 48 h (cerca de 1 chance em 10 de passar disso)` : "")
+    + `. <span class="nota-ra">${ra ? "Pelas réguas rio acima e a chuva prevista" : "Pela chuva prevista"}; o gráfico mostra a mesma conta.</span>`;
 }
 const fraseGatilho = g => `🌊 <strong>${apelido(g.cod)} subiu ${fmt(g.sobe, 0)} cm em ${g.horas} h</strong>${estacoes[g.cod]?.rio_acima?.horas_ate_cidade ? `: essa água chega à cidade em cerca de ${estacoes[g.cod].rio_acima.horas_ate_cidade} h` : ""}.`;
 function barrasPrevisao(linhas, H0, probs, naRegua) {
@@ -2226,7 +2266,7 @@ async function resumoPrevisao() {
   if (!config.previsao) return;
   const r = await fetch(`${PUSH.url}/rest/v1/rpc/monitora_ultima_previsao?p_bacia=${encodeURIComponent(BACIA)}&apikey=${PUSH.chave}`);
   const d = r.ok ? await r.json() : null, c = d?.resumo;
-  if (!c || prev.ref) return;   // sem registro recente, ou o cálculo ao vivo já chegou
+  if (!c || c.provavel == null || prev.ref) return;   // sem registro recente (ou do formato antigo), ou o cálculo ao vivo já chegou
   const H0 = d.nivel_cm, cotas = cotasDe(estacoes[P]).reverse(), extras = faixasCidade(P).map(n => ({ ...n, cm: n.cmP }));
   if ([...cotas, ...extras].some(n => c.probs[n.chave] == null)) return;   // cotas mudaram no config
   const naRegua = cm => fmt(cm / 100, 2), hora = new Date(d.feita_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
@@ -2236,7 +2276,7 @@ async function resumoPrevisao() {
   $("#pSub").textContent = `${config.rio} em ${config.cidade} · ${apelido(P)} · resumo calculado às ${hora}`;
   $("#pCorpo").innerHTML = `<span class="prev-carregando" id="pResumoNota">Calculada às ${hora} com o rio em ${naRegua(H0)} m. Atualizando…</span>
     ${barrasPrevisao([...cotas, ...extras], H0, c.probs, naRegua)}
-    <p class="prev-frase">${frasePrevisao(H0, c, c.picoRA, naRegua)}${gatilho ? `<br>${fraseGatilho(gatilho)}` : ""}</p>`;
+    <p class="prev-frase">${frasePrevisao(H0, c, naRegua)}${gatilho ? `<br>${fraseGatilho(gatilho)}` : ""}</p>`;
 }
 async function buscarPrevisao() {
   const m = prev.modelo, lat = m.pontos.map(p => p.lat).join(","), lon = m.pontos.map(p => p.lon).join(",");
@@ -2398,8 +2438,9 @@ async function desenharPrevisao() {
     if (!ref) throw new Error("sem leitura recente do rio");
     prev.ref = ref;
     prev.parcial = !!(prev.dados.esperando || ref.incompleto);
+    const conta = contaPrevisao(ref);
     // com o resumo do robô (completo) na tela, o quadro espera o que falta; a linha do gráfico já pode aparecer
-    if (!(prev.parcial && prev.resumo)) { renderizarPrevisao(ref); prev.resumo = false; desenharStats(); }
+    if (!(prev.parcial && prev.resumo)) { renderizarPrevisao(ref, conta); prev.resumo = false; desenharStats(); }
     desenharImpactos(); verificarAvisos(); desenharFontes(); if (estado.vista === "graficos") desenharVisoes();
     if (estado.modo === "agora" && cache[estado.estacao]) desenharAgora(true);   // acrescenta a linha de previsão ao gráfico
     // com a cópia guardada (Open-Meteo fora do ar), tenta buscar uma previsão nova a cada minuto, por até 10 min
@@ -2422,7 +2463,7 @@ async function desenharPrevisao() {
 // pico das próximas 48 h pela linha das réguas rio acima, na régua principal (cm); null sem essas réguas
 function picoDaLinha(ref) {
   if (!ref?.ra || !prev.modelo?.passarela?.rio_acima) return null;
-  const l = linhaPrevista({ x: ref.t, y: ref.H0 / 100 }, P);
+  const l = linhaPrevista({ x: ref.t, y: ref.H0 / 100 }, P, true);
   const ps = l?.pts.filter(p => p.x <= ref.t + 48 * 36e5);
   if (!ps?.length) return null;
   const pico = ps.reduce((a, b) => b.md > a.md ? b : a);
@@ -2438,7 +2479,8 @@ function quandoTexto(t) {
   const dia = dias <= 0 ? "" : dias === 1 ? "amanhã " : `${["no domingo", "na segunda", "na terça", "na quarta", "na quinta", "na sexta", "no sábado"][d.getDay()]} `;
   return `${dia}por volta das ${h}h`;
 }
-function renderizarPrevisao(ref) {
+// a conta da previsão (sem desenhar o quadro): o gráfico, "o que alaga" e os avisos do aparelho usam o resultado
+function contaPrevisao(ref) {
   const m = prev.modelo, { tempo, media, membros } = prev.dados, fator = m.fator_previsao, H0 = ref.H0;
   let i = tempo.indexOf(horaLocal(new Date()));
   if (i < 0) i = tempo.findLastIndex(t => t <= horaLocal(new Date()));
@@ -2447,22 +2489,27 @@ function renderizarPrevisao(ref) {
   const fDet = soma(i + 1, i + 49) * fator;
   const cenarios = membros.map(mb => { const j = mb.tempo.indexOf(tempo[i]); return j < 0 || j + 49 > mb.serie.length ? null : mb.serie.slice(j + 1, j + 49).reduce((s, v) => s + v, 0) * fator; }).filter(v => v != null);
   const fs = cenarios.length >= 5 ? cenarios : [fDet];
-  // com as réguas rio acima transmitindo, o pico vem da linha de previsão (vê a água que já desce o rio;
+  // com as réguas rio acima transmitindo, a linha delas entra na conta (vê a água que já desce o rio;
   // o modelo de chuva não vê e, numa cheia em curso, dizia "fica perto do nível atual")
-  const picoRA = picoDaLinha(ref);
+  const picoRA = picoDaLinha(ref), e = ref.ra;
+  const agitado = !!e && (e.p[0] > 150 || Math.abs(e.p[0] - e.p[3]) > 10);
   // cotas da régua principal (onde o modelo trabalha), da mais baixa para a mais alta
   const linhas = cotasDe(estacoes[P]).reverse();
   // faixas da cidade acima das cotas (config.faixas.cidade): só mostram a chance, não mudam o risco nem os avisos
   const extras = faixasCidade(P).map(n => ({ ...n, cm: n.cmP }));
-  const c = calcularPrevisao(H0, x, fs, picoRA, linhas, extras), { probs, g10 } = c;
+  const c = calcularPrevisao(H0, x, fs, picoRA, agitado, linhas, extras);
+  prev.pico = { agora: H0, provavel: c.provavel, alto: c.alto, quando: c.quando, rioAcima: !!picoRA };   // na régua principal (usado em "o que alaga")
+  prev.alvos = { ref, H0, provavel: c.provavel, alto: c.alto };   // o gráfico segue estes números (seguirConta)
+  const r = riscoDe(H0, linhas, c.probs, ref.gatilho);
+  prev.chanceProxima = r.proxima ? { p: r.pr, nome: r.proxima.nome, cm: r.proxima.cm, chave: r.proxima.chave, gatilho: r.gatilho } : null;
+  return { m, tempo, media, membros, fator, H0, i, x, fDet, cenarios, fs, picoRA, linhas, extras, c, ...r };
+}
+function renderizarPrevisao(ref, conta) {
+  const { m, tempo, media, membros, fator, H0, i, x, fDet, cenarios, fs, picoRA, linhas, extras, c, risco, gatilho } = conta, { probs } = c;
   // resultado na régua da cidade escolhida; para outras estações, na régua principal
   const reguaCod = REGUAS_CIDADE.includes(estado.estacao) ? estado.estacao : P;
   const paraRegua = cm => reguaCod === P ? cm : conv(reguaCod, cm);
-  prev.pico = { agora: H0, provavel: c.provavel, alto: c.alto, ...(picoRA ? { quando: picoRA.x, rioAcima: true } : {}) };   // na régua principal (usado em "o que alaga")
   const naRegua = cm => fmt(paraRegua(cm) / 100, 2);
-
-  const { risco, proxima, pr, gatilho } = riscoDe(H0, linhas, probs, ref.gatilho);
-  prev.chanceProxima = proxima ? { p: pr, nome: proxima.nome, cm: proxima.cm, chave: proxima.chave, gatilho } : null;
   $("#pRisco").innerHTML = `<i style="background:${tok(risco[1])}"></i>${risco[0]}`;
 
   // chuva por dia: ontem + hoje + 5 dias, com a faixa dos cenários (10%–90%) quando houver
@@ -2494,7 +2541,7 @@ function renderizarPrevisao(ref) {
   $("#pSub").textContent = `${config.rio} em ${config.cidade} · ${apelido(reguaCod)} · ${cenarios.length >= 5 ? `${cenarios.length} cenários de chuva (GFS)` : "previsão de chuva Open-Meteo"} · ${prev.dados.copia ? "previsão das" : "atualizado"} ${new Date(prev.quando).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${prev.dados.copia ? " (Open-Meteo fora do ar; tentando de novo)" : ""}`;
   $("#pCorpo").innerHTML = `
     ${barrasPrevisao([...linhas, ...extras], H0, probs, naRegua)}
-    <p class="prev-frase">${frasePrevisao(H0, c, picoRA, naRegua)}
+    <p class="prev-frase">${frasePrevisao(H0, c, naRegua)}
       ${gatilho ? `<br>${fraseGatilho(gatilho)} Subidas assim vieram antes de todas as cheias de ${config.previsao.gatilho.teste?.periodo || "2024–2026"}, mesmo quando a chance pela chuva era baixa.` : ""}
       ${ref.semCascata ? `<br><span class="aviso-atraso">Previsão menos precisa: ${ref.semCascata.length ? `sem leitura recente de ${ref.semCascata.map(c => apelido(c)).join(", ").replace(/, ([^,]*)$/, " e $1")}` : "faltam leituras das réguas rio acima"}.</span>` : ""}
       ${idade > 3 ? `<span class="aviso-atraso">Atenção: a última leitura do rio é de ${ha(idade)}.</span>` : ""}</p>
@@ -2527,6 +2574,7 @@ function renderizarPrevisao(ref) {
           : `<li>Testado de ${t.periodo.replace(" a ", " até ")} com a previsão do tempo real da época: das <b>${t.cheias}</b> vezes em que o rio passou da atenção, avisou (chance ≥ ${t.limiar_aviso * 100}%) <b>${t.avisadas["6"]}</b> com 6 h de antecedência, ${t.avisadas["12"]} com 12 h e ${t.avisadas["24"]} com 24 h.</li>
         <li>Em ${t.dias_sem_cheia} dos ${t.dias_com_aviso} dias com aviso, a cheia não veio.${t.B_dias_com_aviso != null ? ` Com a régua ${apelido(config.previsao.rio_acima)}, foram ${t.B_dias_sem_cheia} de ${t.B_dias_com_aviso}.` : ""}</li>`}
         ${config.previsao.gatilho?.teste ? (g => `<li>Aviso extra: quando a régua ${apelido(config.previsao.gatilho.estacao)} sobe ${config.previsao.gatilho.sobe_cm} cm ou mais em ${config.previsao.gatilho.horas} h, o risco de atenção vira alto mesmo com chance baixa. Testado de ${g.periodo.replace(" a ", " até ")}: das <b>${g.cheias}</b> cheias, o modelo com esse aviso avisou <b>${g.avisadas["6"]}</b> com 6 h de antecedência e ${g.avisadas["12"]} com 12 h (só o modelo: ${g.modelo_avisadas["6"]} e ${g.modelo_avisadas["12"]}); dias com aviso sem cheia: ${g.dias_sem_cheia} de ${g.dias_com_aviso} (só o modelo: ${g.modelo_dias_sem_cheia} de ${g.modelo_dias_com_aviso}).</li>`)(config.previsao.gatilho.teste) : ""}
+        ${picoRA ? `<li>Com as réguas rio acima transmitindo, a chance junta esse modelo com a linha delas (${fmt(c.peso * 100, 0)}% para a linha agora, mais com o rio alto ou mexendo). O pico provável, o "pode chegar a", as barras e o gráfico saem dessa mesma conta.</li>` : ""}
         <li>Tempestades muito localizadas na serra podem escapar da previsão. O aviso costuma vir poucas horas antes.</li>
         <li>Cotas da régua ${apelido(P)}. Nível de partida: ${ref.fonte}, ${ha(idade)}.</li>
         <li><b>Não substitui os alertas da Defesa Civil (199).</b></li>

@@ -90,8 +90,8 @@ console.log(JSON.stringify(casos.map(c => {{
 
 
 def conferir_resumo(bacia, modelo):
-    """Confere a conta do quadro de previsão (calcularPrevisao no painel × alertas.calcular_previsao no robô),
-    que o robô grava no Supabase e o painel mostra antes do cálculo ao vivo. Devolve quantos problemas achou."""
+    """Confere a conta única da previsão (calcularPrevisao no painel × alertas.calcular_previsao no robô): o quadro,
+    o gráfico e os avisos usam ela. Devolve quantos problemas achou."""
     pm = modelo["passarela"]; rnd = random.Random(4); casos = []
     versoes = [v for v in ("A", "B", "P", "BP") if f"pesos_{v}" in pm]
     for k in range(40):
@@ -102,21 +102,23 @@ def conferir_resumo(bacia, modelo):
         base = rnd.choice([0, rnd.uniform(0, 40), rnd.uniform(0, 140)])
         fs = [max(0, base + rnd.uniform(-20, 30)) for _ in range(rnd.choice([1, 31]))]
         md = H0 + rnd.uniform(-5, 150)
-        pico = {"md": md, "lo": md - rnd.uniform(0, 30), "hi": md + rnd.uniform(0, 90), "em24": md, "x": 0} if k % 2 else None
+        pico = {"md": md, "lo": md - rnd.uniform(0, 30), "hi": md + rnd.uniform(0, 90), "em24": md, "x": 1.8e12 + k * 36e5} if k % 2 else None
+        agitado = k % 4 < 2
         niveis = [[f"n{i}", v] for i, v in enumerate([192, 232, 272, 312, 460])]
-        py = alertas.calcular_previsao(pm, H0, x, fs, pico, niveis)
-        casos.append(dict(H0=H0, x=x, fs=fs, pico=pico, niveis=niveis, py=py))
+        py = alertas.calcular_previsao(pm, H0, x, fs, pico, agitado, niveis)
+        casos.append(dict(H0=H0, x=x, fs=fs, pico=pico, agitado=agitado, niveis=niveis, py=py))
     js = f"""const prev = {{ modelo: {json.dumps(modelo)} }};
 {funcoes}
 const casos = {json.dumps([{k: v for k, v in c.items() if k != "py"} for c in casos])};
-console.log(JSON.stringify(casos.map(c => calcularPrevisao(c.H0, c.x, c.fs, c.pico, c.niveis.map(([chave, cm]) => ({{ chave, cm }})), []))));"""
+console.log(JSON.stringify(casos.map(c => calcularPrevisao(c.H0, c.x, c.fs, c.pico, c.agitado, c.niveis.map(([chave, cm]) => ({{ chave, cm }})), []))));"""
     r = subprocess.run(["node", "-"], input=js, capture_output=True, text=True, encoding="utf-8")
     if r.returncode:
         print(f"{bacia}: erro ao rodar calcularPrevisao no Node: {r.stderr}"); return 1
     probs, pior = 0, 0
     for c, pj in zip(casos, json.loads(r.stdout)):
         py = c["py"]
-        d = max([abs(py["probs"][k] - pj["probs"][k]) for k in py["probs"]] + [abs(py[k] - pj[k]) for k in ("g50", "g10", "provavel", "alto")])
+        d = max([abs(py["probs"][k] - pj["probs"][k]) for k in py["probs"]] + [abs(py[k] - pj[k]) for k in ("provavel", "alto", "peso")]
+                + [0 if py["quando"] == pj["quando"] else 1])
         pior = max(pior, d)
         if d > 1e-9:
             if probs < 5: print(f"{bacia}: resumo diferente: painel {pj}, robô {py}")

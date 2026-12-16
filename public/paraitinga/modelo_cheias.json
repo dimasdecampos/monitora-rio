@@ -7172,6 +7172,69 @@
      ]
     }
    }
+  },
+  "juntar": {
+   "versao": "2026-12-16",
+   "peso_linha": {
+    "calmo": 0.27,
+    "agitado": 0.77
+   },
+   "descricao": "Chance de passar de cada nível em 48 h = peso × chance pela linha rio acima + (1 − peso) × chance pela chuva. Sem as réguas rio acima, só a chuva.",
+   "teste": {
+    "periodo": "2026-01 a 2026-12",
+    "crps_cm": {
+     "linha": 14.1,
+     "chuva": 19.5,
+     "maior (antiga)": 16.9,
+     "mistura": 13.7
+    },
+    "cotas": {
+     "maior (antiga)": {
+      "atenção": {
+       "cheias": 19,
+       "avisadas": 19,
+       "dias_falsos": 31
+      },
+      "alerta": {
+       "cheias": 12,
+       "avisadas": 12,
+       "dias_falsos": 27
+      },
+      "emergência": {
+       "cheias": 8,
+       "avisadas": 8,
+       "dias_falsos": 22
+      },
+      "transbordamento": {
+       "cheias": 4,
+       "avisadas": 4,
+       "dias_falsos": 13
+      }
+     },
+     "mistura": {
+      "atenção": {
+       "cheias": 19,
+       "avisadas": 19,
+       "dias_falsos": 26
+      },
+      "alerta": {
+       "cheias": 12,
+       "avisadas": 12,
+       "dias_falsos": 20
+      },
+      "emergência": {
+       "cheias": 8,
+       "avisadas": 8,
+       "dias_falsos": 13
+      },
+      "transbordamento": {
+       "cheias": 4,
+       "avisadas": 4,
+       "dias_falsos": 7
+      }
+     }
+    }
+   }
   }
  }
 }

@@ -387,8 +387,8 @@ def calculadora(pm, versao, ref, f48, p24, p72, api, dc6=None, dc12=None, pluv=N
     return chance
 
 
-# ---- resumo do quadro de previsão, gravado no Supabase: a mesma conta do painel (calcularPrevisao), que o
-# mostra enquanto o cálculo ao vivo não chega. Os avisos não usam nada daqui ----
+# ---- conta única da previsão de 48 h, a mesma do painel (calcularPrevisao): os avisos de previsão usam a
+# chance dela, e ela é gravada no Supabase como resumo, que o painel mostra enquanto o cálculo ao vivo não chega ----
 def chuva_cenarios(modelo, tempo, agora=None):
     """Chuva de 48 h (mm, já com o fator da previsão) de cada um dos 31 cenários GFS, na média dos pontos da
     bacia — igual ao painel. [] se o serviço não responder."""
@@ -428,19 +428,31 @@ def pico_da_linha(linha, nivel, t_ms):
             "hi": max(p[3] for p in pts) * 100, "em24": em24[2] * 100}
 
 
-def calcular_previsao(pm, H0, x, fs, pico, niveis):
-    """Igual a calcularPrevisao no painel. x = entradas do modelo; niveis = [(chave, cm)]."""
+def calcular_previsao(pm, H0, x, fs, pico, agitado, niveis):
+    """Conta única do pico das próximas 48 h — igual a calcularPrevisao no painel (scripts/testar_previsao.py confere).
+    A chance de passar de cada nível mistura a da linha rio acima (peso de passarela.juntar, maior com o rio agitado)
+    e a do modelo de chuva (média dos cenários); sem a linha, só a chuva. Dela saem o pico provável (50%), o
+    "pode chegar a" (10%) e as chances das cotas. x = entradas do modelo; niveis = [(chave, cm)]."""
     cs = [calculadora(pm, x["versao"], H0, f, x["p24"], x["p72"], x["api"], x.get("dc6") or 0, x.get("dc12") or 0, x.get("pluv")) for f in fs]
-    media = lambda vs: sum(vs) / len(vs)
-    chance = lambda G: media([c.subir(G) for c in cs])
-    probs = {k: max(media([c(cm - H0) for c in cs]), chance_da_linha(pico, cm)) for k, cm in niveis}
-    def subida(alvo):
+    pj = (pm.get("juntar") or {}).get("peso_linha")
+    w = 0 if not pico else pj["agitado" if agitado else "calmo"] if pj else .5
+    memo = {}
+    def chance(L):
+        if L <= H0: return 1
+        if L not in memo:
+            chuva = 0
+            for c in cs: chuva += c.subir(L - H0)
+            memo[L] = w * chance_da_linha(pico, L) + (1 - w) * (chuva / len(cs))
+        return memo[L]
+    def nivel_com(alvo):   # nível (cm) em que a chance cai a alvo: de 5 em 5 cm, com reta entre os passos
+        p0 = 1
         for G in range(5, 701, 5):
-            if chance(G) < alvo: return G - 5
-        return 700
-    g50, g10 = subida(.5), subida(.1)
-    return {"probs": probs, "g50": g50, "g10": g10, "provavel": pico["md"] if pico else H0 + g50,
-            "alto": max(pico["hi"], H0 + g10) if pico else H0 + g10}
+            p = chance(H0 + G)
+            if p < alvo: return H0 + G - 5 + 5 * (p0 - alvo) / (p0 - p)
+            p0 = p
+        return H0 + 700
+    return {"probs": {k: chance(cm) for k, cm in niveis}, "provavel": nivel_com(.5), "alto": nivel_com(.1), "peso": w, "picoRA": pico,
+            "quando": pico["x"] if pico and pico["md"] > H0 + 3 else None}
 
 
 def gatilho_rio_acima(gat, serie, agora=None):
@@ -453,18 +465,22 @@ def gatilho_rio_acima(gat, serie, agora=None):
     return {"sobe": v1 - v0, "cod": gat["estacao"], "horas": gat["horas"]}
 
 
-def resumir(cfg, EST, modelo, series, linha, ctx):
-    """Resumo do quadro de previsão do painel para a régua principal; None se faltar a chuva dos cenários."""
-    P = cfg["principal"]; t1, H0 = series[P][-1]; pm = modelo["passarela"]
+def resumir(cfg, EST, modelo, serie, linha, ctx, f48, series):
+    """Conta única do quadro de previsão do painel para a régua principal (os avisos de previsão usam a mesma),
+    com a chuva dos cenários GFS ou, sem eles, a previsão de chuva normal (igual ao painel)."""
+    P = cfg["principal"]; t1, H0 = serie[-1]; pm = modelo["passarela"]
     fs = chuva_cenarios(modelo, ctx["tempo"])
-    if len(fs) < 5: return None
+    if len(fs) < 5: fs = [f48]
     x = {k: ctx[k] for k in ("versao", "p24", "p72", "api", "dc6", "dc12", "pluv")}
-    pico = pico_da_linha(linha, H0, t1.timestamp() * 1000) if ctx.get("ra") and pm.get("rio_acima") else None
+    e = ctx.get("ra")
+    pico = pico_da_linha(linha, H0, t1.timestamp() * 1000) if e and pm.get("rio_acima") else None
+    agitado = bool(e) and (e["p"][0] > 150 or abs(e["p"][0] - e["p"][3]) > 10)   # mesma regra da faixa da linha
     cot = EST[P].get("cotas_cm", {})
     niveis = [(k, cot[k]) for k, _ in reversed(COTAS) if k in cot] + [(f"cidade{f['cm']}", f["cm"]) for f in (cfg.get("faixas") or {}).get("cidade", [])]
-    c = calcular_previsao(pm, H0, x, fs, pico, niveis)
+    c = calcular_previsao(pm, H0, x, fs, pico, agitado, niveis)
     gat = (cfg.get("previsao") or {}).get("gatilho")
-    return {"probs": {k: round(v, 4) for k, v in c["probs"].items()}, "g50": c["g50"], "g10": c["g10"], "alto": round(c["alto"], 1),
+    return {"probs": {k: round(v, 4) for k, v in c["probs"].items()}, "provavel": round(c["provavel"], 1), "alto": round(c["alto"], 1),
+            "peso_linha": c["peso"], "quando": c["quando"], "cenarios": len(fs),
             "picoRA": {k: round(v, 1) for k, v in pico.items()} if pico else None,
             "gatilho": gatilho_rio_acima(gat, series.get(gat["estacao"])) if gat else None}
 
@@ -631,10 +647,6 @@ def verificar(bacia, mandar):
         r = probabilidade(modelo, nivel, s.get(cfg["previsao"].get("rio_acima"), []), pluv)
         prox = next(((k, NOMES[k], cot_p[k]) for k, _ in reversed(COTAS) if k in cot_p and nivel < cot_p[k]), None)
         p = f48 = None
-        if r and prox:
-            chance, f48, _ = r
-            p = chance(prox[2] - nivel)
-            print(f"{bacia}: previsão {p*100:.0f}% de chegar a {prox[1]} ({br(prox[2])} m); chuva prevista 48 h {f48:.0f} mm")
         ra = modelo["passarela"].get("rio_acima")
         if r: r[2]["faltou"] = {}   # régua que deixou de fora a linha rio acima ou a cascata (só para o registro)
         if r and ra:
@@ -647,23 +659,30 @@ def verificar(bacia, mandar):
             if not r[2]["ca"]:
                 r[2]["faltou"]["cascata"] = faltas([(P, cid, range(4)), (ce["E"], s.get(ce["E"]), range(7)),
                                                     (ce["B"], s.get(ce["B"]), range(7)), (ce["J"], s.get(ce["J"]), range(13))])
-        # em cheia (acima da atenção): até quando o rio sobe, pela linha das réguas rio acima
-        nv_cheia = (atual[0] if atual else None) or anterior
-        if nv_cheia and r and r[2].get("ra"):
+        # conta única do pico em 48 h, a mesma do painel: chances das cotas, pico provável e "pode chegar a"
+        conta = linha = None
+        if r:
+            chance, f48, _ = r
             try: linha = trajetoria(modelo, cid, r[2])
-            except Exception as e: linha = None; print(f"::warning::{bacia}: linha não calculada: {e!r}")
-            pico = max((p for p in linha or [] if p[0] <= 48), key=lambda p: p[2], default=None)
-            if pico and pico[2] * 100 > nivel + 3 and pode("pico", 6):
-                hi = max(p[3] for p in linha if p[0] <= 48) * 100
-                quando = quando_texto(cid[-1][0] + timedelta(hours=pico[0]))
-                avisar(f"⏫ *{rio}: previsão do pico*\n{nome(P)} em {br(nivel)} m às {hora}{tend}. "
-                       f"Deve parar de subir {quando}, perto de *{br(pico[2] * 100)} m*"
-                       f"{f' (pode chegar a {br(hi)} m)' if hi > pico[2] * 100 + 5 else ''}.\n"
-                       f"Previsão pelas réguas rio acima e a chuva prevista; pode mudar se chover forte.", "pico", "previsao-" + nv_cheia)
+            except Exception as e: print(f"::warning::{bacia}: linha não calculada: {e!r}")
+            try: conta = resumir(cfg, EST, modelo, cid, linha, r[2], f48, s)
+            except Exception as e: print(f"::warning::{bacia}: conta da previsão não feita: {e!r}")
+            if prox:
+                # sem a conta (falha rara), a chance só pela chuva, como antes
+                p = conta["probs"][prox[0]] if conta and prox[0] in conta["probs"] else chance(prox[2] - nivel)
+                print(f"{bacia}: previsão {p*100:.0f}% de chegar a {prox[1]} ({br(prox[2])} m); chuva prevista 48 h {f48:.0f} mm")
+        # em cheia (acima da atenção): até quando o rio sobe (a hora vem da linha das réguas rio acima)
+        nv_cheia = (atual[0] if atual else None) or anterior
+        if nv_cheia and conta and conta["quando"] and conta["provavel"] > nivel + 3 and pode("pico", 6):
+            quando = quando_texto(datetime.fromtimestamp(conta["quando"] / 1000, timezone.utc))
+            prov, alto = conta["provavel"], conta["alto"]
+            avisar(f"⏫ *{rio}: previsão do pico*\n{nome(P)} em {br(nivel)} m às {hora}{tend}. "
+                   f"Deve parar de subir {quando}, perto de *{br(prov)} m*"
+                   f"{f' (pode chegar a {br(alto)} m)' if alto > prov + 5 else ''}.\n"
+                   f"Previsão pelas réguas rio acima e a chuva prevista; pode mudar se chover forte.", "pico", "previsao-" + nv_cheia)
         if r:
             try:
-                registrar_previsao(bacia, estado, modelo, cid, cot_p, r, agitado=bool(atual) or (p or 0) >= .1 or (d3 or 0) >= 5,
-                                   resumo=lambda linha: resumir(cfg, EST, modelo, s, linha, r[2]))
+                registrar_previsao(bacia, estado, modelo, cid, cot_p, r, agitado=bool(atual) or (p or 0) >= .1 or (d3 or 0) >= 5, resumo=conta)
             except Exception as e:   # o registro é só para estudo: nunca atrapalha os avisos
                 print(f"::warning::{bacia}: previsão não registrada: {e!r}")
         # gatilho rio acima: subida forte numa régua a horas da cidade avisa a atenção mesmo com chance baixa
@@ -732,9 +751,7 @@ def registrar_previsao(bacia, estado, modelo, serie, cotas, r, agitado, resumo=N
         "linha": [[h, round(lo * 100, 1), round(md * 100, 1), round(hi * 100, 1)] for h, lo, md, hi in linha] if linha else None,
         "tendencia_cm_h": round(tendencia_atual(serie) * 100, 1),
     }
-    if resumo:
-        try: dados["resumo"] = resumo(linha)
-        except Exception as e: print(f"::warning::{bacia}: resumo da previsão não calculado: {e!r}")
+    if resumo: dados["resumo"] = resumo
     supabase_rpc("monitora_registrar_previsao", {"p_token": token, "p_bacia": bacia, "p_leitura_em": t1.isoformat(), "p_nivel": nivel, "p_dados": dados})
     estado["previsao_registrada"] = time.time()
     print(f"{bacia}: previsão registrada ({len(dados['linha'] or [])} pontos na linha)")
