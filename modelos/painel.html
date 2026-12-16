@@ -2627,7 +2627,11 @@ async function desenharRioAcima() {
   };
   const trecho = lista.filter(e => !e.rio_acima.afluente).sort((a, b) => a.rio_acima.ordem - b.rio_acima.ordem).map(montar);
   trecho.push({ ...montar(cidade), cidade: true });
-  const afl = lista.filter(e => e.rio_acima.afluente).map(montar);
+  // afluentes também na ordem em que a água desce (igual ao card): mais horas até a cidade primeiro; sem esse
+  // tempo, a régua mais longe da cidade primeiro
+  const longe = e => Math.hypot(e.lat - cidade.lat, (e.lon - cidade.lon) * Math.cos(cidade.lat * Math.PI / 180)) || 0;
+  const afl = lista.filter(e => e.rio_acima.afluente)
+    .sort((a, b) => (b.rio_acima.horas_ate_cidade ?? 0) - (a.rio_acima.horas_ate_cidade ?? 0) || longe(b) - longe(a)).map(montar);
 
   const li = r => {
     const { e, u, dif, st } = r;

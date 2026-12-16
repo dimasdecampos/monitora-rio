@@ -255,7 +255,11 @@ function grafico(serie, cotas, alaga, ini, fim) {
 async function montar() {
   const cfg = await (await fetch("config.json", { cache: "no-cache" })).json();
   const est = cfg.rios.flatMap(r => r.estacoes), P = est.find(e => e.codigo === cfg.principal);
-  const outras = est.filter(e => e.fonte === "spaguas" && e.codigo !== P.codigo);
+  // na ordem em que a água desce até a cidade: mais horas até a cidade primeiro (Cunha, Jacuí, Lagoinha, Estrada do
+  // Ribeira); sem esse tempo (Ribeirão do Chapéu), a régua mais longe da cidade primeiro
+  const longe = e => Math.hypot(e.lat - P.lat, (e.lon - P.lon) * Math.cos(P.lat * Math.PI / 180)) || 0;
+  const outras = est.filter(e => e.fonte === "spaguas" && e.codigo !== P.codigo)
+    .sort((a, b) => (b.rio_acima?.horas_ate_cidade ?? 0) - (a.rio_acima?.horas_ate_cidade ?? 0) || longe(b) - longe(a));
   const todas = [P, ...outras];
   const impactos = cfg.impactos ? await fetch(cfg.impactos).then(r => r.json()).catch(() => null) : null;
   const alaga = (impactos?.niveis || []).filter(n => n.tipo === "registro" && n.cm > P.cotas_cm.extravasamento)
