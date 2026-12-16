@@ -141,12 +141,48 @@ def cota_de(cm, cotas):
     return next(((k, n, cotas[k]) for k, n in COTAS if k in cotas and cm >= cotas[k]), None)
 
 
+# tempo junto com a chuva (mesma consulta): só é gravado com a previsão, para testar depois se ajuda o modelo
+ATM = ("temperature_2m", "relative_humidity_2m", "pressure_msl", "wind_speed_10m", "wind_direction_10m", "wind_gusts_10m", "cloud_cover")
+
+
+def resumo_atm(d, i):
+    """Tempo na bacia (média dos pontos): a hora atual, as últimas 24 h e as próximas 48 h. None se faltar."""
+    try:
+        h = [p["hourly"] for p in d]
+        def media(k, j):
+            v = [x[k][j] for x in h if x.get(k) and x[k][j] is not None]
+            return sum(v) / len(v) if v else None
+        def serie(k, a, b): return [m for m in (media(k, j) for j in range(max(0, a), min(b, len(h[0][k])))) if m is not None]
+        def direcao(j):   # média vetorial dos pontos (graus de onde o vento vem)
+            v = [(x["wind_speed_10m"][j], x["wind_direction_10m"][j]) for x in h
+                 if x.get("wind_direction_10m") and x["wind_speed_10m"][j] is not None and x["wind_direction_10m"][j] is not None]
+            if not v: return None
+            sx = sum(f * math.sin(math.radians(g)) for f, g in v); cx = sum(f * math.cos(math.radians(g)) for f, g in v)
+            return round(math.degrees(math.atan2(sx, cx)) % 360) if sx or cx else None
+        r = lambda x, n=1: round(x, n) if x is not None else None
+        agora = {"temp": r(media("temperature_2m", i)), "umid": r(media("relative_humidity_2m", i), 0),
+                 "pressao": r(media("pressure_msl", i)), "vento": r(media("wind_speed_10m", i)), "vento_dir": direcao(i),
+                 "rajada": r(media("wind_gusts_10m", i)), "nuvens": r(media("cloud_cover", i), 0)}
+        def janela(a, b):
+            t, u, ps = serie("temperature_2m", a, b), serie("relative_humidity_2m", a, b), serie("pressure_msl", a, b)
+            ve, ra = serie("wind_speed_10m", a, b), serie("wind_gusts_10m", a, b)
+            return {"temp_min": r(min(t)) if t else None, "temp_max": r(max(t)) if t else None,
+                    "umid_media": r(sum(u) / len(u), 0) if u else None,
+                    "pressao_var": r(ps[-1] - ps[0]) + 0.0 if len(ps) > 1 else None,   # queda de pressão = frente chegando
+                    "vento_max": r(max(ve)) if ve else None, "rajada_max": r(max(ra)) if ra else None}
+        return {"agora": agora, "ultimas_24h": janela(i - 23, i + 1), "proximas_48h": janela(i + 1, i + 49),
+                "unidades": "°C, %, hPa, km/h"}
+    except Exception as e:
+        print(f"tempo: não deu para resumir ({e})")
+        return None
+
+
 def probabilidade(modelo, ref, rio_acima, pluv=None):
     """Chance (0–1) de a régua principal chegar a cada cota em 48 h — mesmo modelo do painel."""
     pm = modelo["passarela"]; pts = modelo["pontos"]
     base = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
         "latitude": ",".join(str(p["lat"]) for p in pts), "longitude": ",".join(str(p["lon"]) for p in pts),
-        "hourly": "precipitation", "past_days": 31, "forecast_days": 8, "timezone": "America/Sao_Paulo"})
+        "hourly": "precipitation," + ",".join(ATM), "past_days": 31, "forecast_days": 8, "timezone": "America/Sao_Paulo"})
     d = obter(base)
     if not d: return None
     d = d if isinstance(d, list) else [d]
@@ -159,7 +195,7 @@ def probabilidade(modelo, ref, rio_acima, pluv=None):
     versao = "B" if dc6 is not None and dc12 is not None and rio_acima and (datetime.now(timezone.utc) - rio_acima[-1][0]) < timedelta(hours=2) else "A"
     com_pluv = "P" if versao == "A" else versao + "P"   # A → P, B → BP (pluviômetro rio acima)
     if pluv and f"pesos_{com_pluv}" in pm: versao = com_pluv
-    ctx = dict(tempo=tempo, media=media, versao=versao, dc6=dc6, dc12=dc12, p24=p24, p72=p72, api=api, pluv=pluv)
+    ctx = dict(tempo=tempo, media=media, versao=versao, dc6=dc6, dc12=dc12, p24=p24, p72=p72, api=api, pluv=pluv, atm=resumo_atm(d, i))
     return calculadora(pm, versao, ref, f48, p24, p72, api, dc6, dc12, pluv), f48, ctx
 
 
@@ -750,6 +786,7 @@ def registrar_previsao(bacia, estado, modelo, serie, cotas, r, agitado, resumo=N
         "chances_48h": {k: round(chance(v - nivel), 3) for k, v in cotas.items() if v > nivel},
         "linha": [[h, round(lo * 100, 1), round(md * 100, 1), round(hi * 100, 1)] for h, lo, md, hi in linha] if linha else None,
         "tendencia_cm_h": round(tendencia_atual(serie) * 100, 1),
+        "tempo": ctx.get("atm"),
     }
     if resumo: dados["resumo"] = resumo
     supabase_rpc("monitora_registrar_previsao", {"p_token": token, "p_bacia": bacia, "p_leitura_em": t1.isoformat(), "p_nivel": nivel, "p_dados": dados})
