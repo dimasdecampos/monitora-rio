@@ -1403,7 +1403,12 @@ function desenharChuvaSimples(esc){ // no ponto real de cada pluviômetro (os da
 function desenharLegenda(esc, ocupados){
   const tend = [{cor: '#d8402b', txt: '↑ subindo'}, {cor: '#3d7fb5', txt: '→ estável'}, {cor: '#2e9e5b', txt: '↓ baixando'}, {txt: '(2 h)'}];
   const stat = STATUS.map(q => ({cor: q.cor, txt: q.nome, quad: true})), chuva = {nuvem: true, txt: 'chuva na última hora'};
-  if (!RETRATO){ pilulaLegenda([...tend, ...stat.map((q, k) => k ? q : {...q, sep: true}), {...chuva, sep: true}], H - 30 * esc - 8, esc, ocupados, (livreW - 78) / 2, livreW - 98); return; }
+  // endereço do site no rodapé (aparece também na TV)
+  ctx.save(); ctx.font = `700 ${(RETRATO ? 12 : 13.5 * Math.max(.9, esc)) }px system-ui,Segoe UI,sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  const sx = livreW - 14, sy = RETRATO ? H - 46 : H - 8 - 15 * esc, sw = ctx.measureText('rio.slparaitinga.com').width;
+  ctx.lineWidth = 4; ctx.lineJoin = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.strokeText('rio.slparaitinga.com', sx, sy); ctx.fillStyle = '#3d5360'; ctx.fillText('rio.slparaitinga.com', sx, sy);
+  ctx.restore(); ocupados.push([sx - sw - 4, sy - 10, sw + 8, 20]);
+  if (!RETRATO){ pilulaLegenda([...tend, ...stat.map((q, k) => k ? q : {...q, sep: true}), {...chuva, sep: true}], H - 30 * esc - 8, esc, ocupados, (livreW - 78) / 2, livreW - 250); return; }
   const h = 26, larg = livreW - 16;   // em pé: duas pílulas empilhadas acima dos botões
   pilulaLegenda([...tend, {...chuva, sep: true}], H - 98 - h, 1, ocupados, livreW / 2, larg, 11);
   pilulaLegenda(stat, H - 98 + 4, 1, ocupados, livreW / 2, larg, 11);
