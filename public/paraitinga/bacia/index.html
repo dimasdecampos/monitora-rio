@@ -456,7 +456,7 @@ const EST = [
   {cod:'sp820',   curto:'Jacuí',          nome:'Rio Jacuí — foz',             rio:'jacui',  ll:[-23.0884,-45.0972]},
   {cod:'sp35402', curto:'Lagoinha',       nome:'Lagoinha — jusante do Jacuí', rio:'main',   ll:[-23.0873,-45.134]},
   {cod:'sp662',   curto:'Barro Vermelho', nome:'Lagoinha — Barro Vermelho',   rio:'main',   ll:[-23.1391,-45.167]},
-  {cod:'sp35388', curto:'Est. do Ribeira',nome:'Estrada do Ribeira',          rio:'main',   ll:[-23.1792,-45.2815]},
+  {cod:'sp35388', curto:'Estrada do Ribeira',nome:'Estrada do Ribeira',          rio:'main',   ll:[-23.1792,-45.2815]},
   {cod:'sp664',   curto:'Passarela',      nome:'Passarela (centro)',          rio:'main',   ll:[-23.2227,-45.3121], cidade:true},
   {cod:'58040000', curto:'ANA',           nome:'Régua da ANA (abaixo do centro)', rio:'main', ll:[-23.2386,-45.3067], ana:true},
   {cod:'sp35413', curto:'Catuçaba',       nome:'Chapéu — Catuçaba',           rio:'chapeu', ll:[-23.2059,-45.1871]},
@@ -1420,8 +1420,8 @@ function desenharCartoes(esc, ocupados){
     const [x, y, w, h] = it.r, r = 10 * esc;
     ctx.save(); ctx.shadowColor = TH.sombra; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
     const cheio = it.big && it.n != null && it.st >= 0;
-    const corFaixa = it.n != null && it.st >= 0 ? STATUS[it.st].cor : it.cor;   // cantinho = cota oficial, na paleta do site
-    const corTxt = it.n != null && it.st >= 0 ? TH.txtSt[it.st] : it.cor;
+    const corFaixa = it.n == null ? it.cor : it.st >= 0 ? STATUS[it.st].cor : SEM_COTA.cor;   // cantinho = cota oficial, na paleta do site; sem cota, neutro (como na TV)
+    const corTxt = it.n != null && it.st >= 0 ? TH.txtSt[it.st] : TH.t2;
     if (cheio){ const [c1, c2] = FUNDO_ST[it.st] || FUNDO_ST[0], gr = ctx.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, c1); gr.addColorStop(1, c2); ctx.fillStyle = gr; }
     else ctx.fillStyle = TH.card;
     ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); ctx.restore();
@@ -1433,7 +1433,7 @@ function desenharCartoes(esc, ocupados){
     ctx.fillStyle = cheio ? '#fff' : TH.t1; ctx.font = `800 ${(it.big ? 32 : 23) * esc}px system-ui,Segoe UI,sans-serif`;
     const num = it.n == null ? (carregando ? '…' : '—') : fmt(it.n); ctx.fillText(num, px, y + (it.big ? 52 : 43) * esc);
     if (it.n != null){ const nw = ctx.measureText(num).width; ctx.font = `700 ${(it.big ? 16 : 13) * esc}px system-ui,sans-serif`; ctx.fillText(' m', px + nw, y + (it.big ? 52 : 43) * esc); }
-    const stTxt = it.n == null ? 'sem leitura' : (it.st >= 0 ? corSt(it.st).nome : it.tend);
+    const stTxt = it.n == null ? 'sem leitura' : (it.st >= 0 ? corSt(it.st).nome : 'sem cotas');   // a tendência fica na seta
     const aw = it.n != null ? (it.big ? 36 : 26) * esc : 0;   // espaço da setinha à direita
     let fs = (it.big ? 13 : 11.5) * esc; ctx.font = `650 ${fs}px system-ui,Segoe UI,sans-serif`;
     const cabe = w - 24 * esc - aw, tw = ctx.measureText(stTxt).width; if (tw > cabe){ fs *= cabe / tw; ctx.font = `650 ${fs}px system-ui,Segoe UI,sans-serif`; }
@@ -1636,7 +1636,7 @@ function atualizarPainel(){
 /* gráfico */
 const SERIES = [
   {cod:'sp818', cor:'#7b61c9', nome:'Cunha'}, {cod:'sp35402', cor:'#2f8fc4', nome:'Lagoinha'},
-  {cod:'sp35388', cor:'#21998c', nome:'Est. do Ribeira'}, {cod:'sp489', cor:'#d98e04', nome:'Chapéu'},
+  {cod:'sp35388', cor:'#21998c', nome:'Estrada do Ribeira'}, {cod:'sp489', cor:'#d98e04', nome:'Chapéu'},
   {cod:'sp664', cor:'#d9462b', nome:'Passarela (centro)', forte:true}];
 $('#leg').innerHTML = SERIES.map(s => `<span><i style="background:${s.cor};height:${s.forte ? 4 : 3}px"></i>${s.nome}</span>`).join('');
 let serieCache = null;
