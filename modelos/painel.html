@@ -121,6 +121,7 @@
   .medidor .escala span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .hero p { margin: 0; font-size: 14px; color: var(--tinta-2); position: relative; }
   .hero p strong { color: var(--tinta); }
+  .hero .prox i { display: inline-block; width: 3px; height: 12px; border-radius: 1px; margin-right: 7px; vertical-align: -1px; }
   .aviso-atraso { color: var(--alerta); font-weight: 600; }
   .buscando { color: var(--tinta-3); font-weight: 600; }
   .sem-vivo #hNum, .sem-vivo #hTend, .sem-vivo #hStatus, .sem-vivo #stats .v { opacity: .4; transition: opacity .3s; }
@@ -615,6 +616,7 @@
         <div class="tend" id="hTend"></div>
       </div>
       <div class="medidor" id="medidor"><div class="trilho"><div class="agua" id="mAgua"></div></div><div class="escala" id="mEscala"></div></div>
+      <p class="prox" id="hProx" hidden></p>
       <p id="hFrase"></p>
     </section>
     <section class="stats" id="stats" aria-label="Números rápidos"></section>
@@ -1117,8 +1119,11 @@ function desenharHero() {
   const seta = cls === "sobe" ? "▲" : cls === "desce" ? "▼" : "▬";
   $("#hTend").innerHTML = taxa == null ? "" : `<b class="${cls}">${seta} ${txt}</b><span>${Math.round(taxa) > 0 ? "+" : ""}${fmt(Math.round(taxa) || 0, 0)} cm/h</span>`;
 
-  // medidor com as cotas
-  const cl = cotasDe(est), topo = Math.max((cl[0]?.cm ?? u.nivel) * 1.2, u.nivel * 1.05);
+  // medidor com as cotas; passou da mais alta, entram as faixas da cidade (config.faixas) já alcançadas e a próxima
+  const cotas = cotasDe(est), passou = cotas.length > 0 && u.nivel >= cotas[0].cm, faixas = passou ? faixasCidade() : [];
+  const prox = faixas.find(f => f.cm > u.nivel);
+  const cl = [...faixas.filter(f => f.cm <= u.nivel || f === prox).reverse(), ...cotas];   // da mais alta para a mais baixa
+  const topo = Math.max((cl[0]?.cm ?? u.nivel) * (faixas.length ? 1.06 : 1.2), u.nivel * 1.05);
   $("#mAgua").style.width = Math.min(100, u.nivel / topo * 100) + "%";
   $("#mAgua").style.background = `linear-gradient(90deg, color-mix(in srgb, ${tok("--acento")} 45%, transparent), ${tok("--acento")})`;
   $("#medidor .trilho").querySelectorAll(".marca").forEach(m => m.remove());
@@ -1127,8 +1132,14 @@ function desenharHero() {
     m.style.left = n.cm / topo * 100 + "%"; m.style.background = tok(n.cor); m.title = `${n.nome}: ${fmt(n.cm / 100, 2)} m`;
     $("#medidor .trilho").appendChild(m);
   }
+  // com as faixas a escala aperta: número que encostaria no de cima não aparece (a marca continua)
+  let ultimo = Infinity;
+  const numeros = cl.filter(n => { const cabe = !faixas.length || (ultimo - n.cm) / topo >= .065; if (cabe) ultimo = n.cm; return cabe; });
   $("#mEscala").innerHTML = `<span style="left:0;transform:none">0</span>` +
-    cl.slice().reverse().map(n => `<span style="left:${n.cm / topo * 100}%">${fmt(n.cm / 100, 1)}</span>`).join("");
+    numeros.reverse().map(n => `<span style="left:${n.cm / topo * 100}%">${fmt(n.cm / 100, 1)}</span>`).join("");
+
+  $("#hProx").hidden = !prox;
+  if (prox) $("#hProx").innerHTML = `<i style="background:${tok(prox.cor)}"></i>Próxima referência: <strong>${prox.nome}</strong>, ${fmt(prox.cm / 100, 2)} m (${atrasada ? "faltavam" : "faltam"} ${fmt((prox.cm - u.nivel) / 100, 2)} m)`;
 
   // comparação com o normal da época (±7 dias, anos anteriores)
   const hoje = hojeISO(), ano = +hoje.slice(0, 4), alvo = Date.UTC(2024, +hoje.slice(5, 7) - 1, +hoje.slice(8, 10));
