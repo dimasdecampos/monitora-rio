@@ -1862,6 +1862,7 @@ function quadro(agora){
 t = JANELA;
 if (SIMPLES) document.body.classList.add('simples');
 if (TV){ document.body.classList.add('tv', 'sem-painel'); }
+if (SIMPLES && !TV && innerWidth > 900){ document.body.classList.add('sem-painel'); $('#painel-btn').textContent = '‹ Painel'; $('#painel-btn').setAttribute('aria-expanded', false); }   // simplificado: painel recolhido por padrão (o botão reabre)
 base.gerarLinhas(0, base.nv); base.finalizar(); gerarCidade(); montarRegua(); prepararVista(); atualizarAgua(); atualizarPainel();
 requestAnimationFrame(quadro);
 carregarDados();
