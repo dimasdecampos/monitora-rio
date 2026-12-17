@@ -114,6 +114,11 @@
   .grafico .leg i { display: inline-block; width: 2vmin; height: .5vmin; vertical-align: middle; margin-right: .6vmin; border-radius: .3vmin; }
   .grafico .area { position: relative; flex: 1; min-height: 0; margin-top: 1vmin; }
 
+  /* mapa da bacia: ocupa o lugar do corpo, com o mesmo topo (mesma página, para a tela cheia continuar) */
+  #fBacia { width: calc(100% + 4.8vmin); height: 100%; min-height: 0; margin: 0 -2.4vmin; border: 0; }
+  #tBacia, body.mapa .rio, body.mapa #tCidade, body.mapa .corpo, body.mapa .rodape { display: none; }
+  body.mapa #tBacia { display: inline; color: var(--tinta); font-weight: 700; }
+  body.mapa .tela { height: 100vh; height: 100dvh; padding-bottom: 0; }
   .rodape { display: flex; gap: 2vmin; font-size: 2vmin; color: var(--tinta-2); }
   .rodape b { color: var(--tinta); }
   .rodape .dir { margin-left: auto; }
@@ -153,18 +158,21 @@
     .mini span, .mini .depois { font-size: 9.5px; line-height: 1.25; } .mini .depois b { font-size: 10px; }
     .card .rot { line-height: 1.2; }
     .rodape { font-size: 10px; flex-wrap: wrap; gap: 2px 8px; } .rodape > span:first-child { display: none; }
+    /* no mapa os botões aparecem também em pé: são o caminho de volta */
+    body.mapa .topo { flex-wrap: wrap; } body.mapa .botoes { display: flex; order: 3; width: 100%; }
+    #fBacia { width: calc(100% + 20px); margin: 0 -10px; }
   }
 </style>
 </head>
 <body>
 <div class="tela">
   <header class="topo">
-    <h1><span id="tRio" class="rio">Carregando…</span> <span id="tCidade"></span></h1>
+    <h1><span id="tRio" class="rio">Carregando…</span> <span id="tCidade"></span><span id="tBacia">Bacia</span></h1>
     <span class="vivo" id="vivo"><i></i><span id="vivoTxt">Carregando…</span></span>
     <div class="botoes">
       <button id="bTela" type="button">⛶ Tela cheia</button>
       <button id="bTema" type="button">◐ Tema</button>
-      <a href="bacia/?tv=1" id="aBacia" hidden><button type="button">Mapa da bacia</button></a>
+      <a href="bacia/?tv=1" id="aBacia" hidden><button type="button">Mapa da bacia</button></a><!-- troca para o mapa na mesma tela, sem sair da tela cheia -->
       <a href="./"><button type="button">Painel completo</button></a>
     </div>
     <div class="relogio"><b id="relHora">--:--</b><span id="relData"></span></div>
@@ -544,9 +552,32 @@ const acordar = () => { document.body.classList.remove("ocioso"); clearTimeout(o
 ["mousemove", "keydown", "touchstart"].forEach(ev => addEventListener(ev, acordar));
 
 $("#bTela").onclick = () => document.fullscreenElement ? document.exitFullscreen().catch(() => {}) : document.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {});
-function aplicarTema(t) { document.documentElement.dataset.theme = t; guardar("tema", t); desenharTudo(); }
+function aplicarTema(t) {
+  document.documentElement.dataset.theme = t; guardar("tema", t); desenharTudo();
+  const m = $("#fBacia")?.contentWindow;   // o mapa, se aberto, acompanha
+  if (m?.mudarTema && m.document.documentElement.dataset.theme !== t) m.mudarTema();
+}
 $("#bTema").onclick = () => aplicarTema(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
 addEventListener("keydown", e => { if (e.key === "f" || e.key === "F") $("#bTela").click(); });
+// mapa da bacia: quadro no lugar do corpo desta tela; o topo e a tela cheia continuam
+function abrirBacia() {
+  // o mapa carrega uma vez e fica guardado: as próximas trocas são na hora (escondido, ele para de desenhar)
+  let f = $("#fBacia");
+  if (!f) { f = document.createElement("iframe"); f.id = "fBacia"; f.title = "Mapa da bacia";
+            f.src = "bacia/?tv=1&embed=1&tema=" + document.documentElement.dataset.theme; $(".tela").appendChild(f); }
+  document.body.classList.add("mapa"); $("#aBacia button").textContent = "Nível do rio"; scrollTo(0, 0);
+  f.hidden = false; f.contentWindow?.retomar?.();
+  f.focus();
+  history.replaceState(null, "", location.pathname + location.search + "#bacia");   // recarga automática (6 h) volta ao mapa
+}
+function fecharBacia() { const f = $("#fBacia"); if (f) f.hidden = true; document.body.classList.remove("mapa"); $("#aBacia button").textContent = "Mapa da bacia"; ajustarEmPe(); if (location.hash === "#bacia") history.replaceState(null, "", location.pathname + location.search); acordar(); }
+$("#aBacia").addEventListener("click", e => { e.preventDefault(); document.body.classList.contains("mapa") ? fecharBacia() : abrirBacia(); });
+addEventListener("message", e => {
+  if (e.origin !== location.origin || !e.data?.tv) return;
+  if (e.data.tv === "tela") { $("#bTela").click(); $("#fBacia")?.focus(); }
+  else if (e.data.tv === "acordar") acordar();
+  else if (e.data.tv === "tema") { document.documentElement.dataset.theme = e.data.tema; guardar("tema", e.data.tema); desenharTudo(); }
+});
 // em pé: o gráfico vai até o fim da primeira tela (rio acima e chuva ficam abaixo, rolando)
 function ajustarEmPe() {
   const g = $(".grafico");
@@ -560,7 +591,7 @@ let redim; addEventListener("resize", () => { clearTimeout(redim); redim = setTi
   document.documentElement.dataset.theme = new URLSearchParams(location.search).get("tema") || ler("tema", "dark");
   relogio(); setInterval(relogio, 10e3); acordar(); manterAcesa();
   // atalho para o mapa da bacia: só aparece nas bacias que têm essa página (a do Paraibuna não tem)
-  fetch("bacia/index.html", { method: "HEAD" }).then(r => { if (r.ok) $("#aBacia").hidden = false; }).catch(() => {});
+  fetch("bacia/index.html", { method: "HEAD" }).then(r => { if (r.ok) { $("#aBacia").hidden = false; if (location.hash === "#bacia") abrirBacia(); } }).catch(() => {});
   config = await fetch("config.json").then(r => r.json());
   COTAS.forEach(n => n.nome = config.faixas?.nomes?.[n.chave] || n.nome);   // nomes das cotas: config.faixas.nomes
   for (const r of config.rios) for (const e of r.estacoes) estacoes[e.codigo] = e;
@@ -572,6 +603,7 @@ let redim; addEventListener("resize", () => { clearTimeout(redim); redim = setTi
   const e = estacoes[P];
   document.title = `${config.rio} · TV`;
   $("#tRio").textContent = config.rio; $("#tCidade").textContent = `· ${config.cidade}`;
+  $("#tBacia").textContent = `Bacia do ${config.rio.replace(/^Rio /, "")}`;
   $("#tRegua").textContent = `Nível · ${e.nome}`;
   $("#tMed").textContent = `medida em ${curto(P)}, últimas 24 h`;
   await atualizar();

@@ -42,7 +42,7 @@ canvas#cv{display:block;width:100%;height:100%}
 .tv .btn-tema{left:150px}
 .simples .dica-zoom,.simples .zoom{display:none}
 @media (max-width:900px){.simples .selo{display:none}}
-.tv .zoom,.tv .visoes,.tv .painel-btn,.tv .selo{display:none}
+.tv .zoom,.tv .visoes,.tv .painel-btn,.tv .selo,.tv .voltar-painel,.tv .btn-tema{display:none}
 .visoes{position:absolute;z-index:3;left:166px;top:14px;display:flex;background:var(--sup);border-radius:999px;box-shadow:0 2px 8px #0003;padding:3px}
 .visoes button{border:0;background:none;color:var(--cr-tx);font:650 13px/1 system-ui,sans-serif;padding:7px 12px;border-radius:999px;cursor:pointer}
 .visoes button[aria-pressed=true]{background:var(--sel-bg);color:var(--sel-tx)}
@@ -322,6 +322,11 @@ const ptsGeo = a => a.map(([la, lo]) => geo(la, lo));
 /* duas visões: detalhada (rios como no OpenStreetMap, o mais fiel possível) e simplificada (só ilustrativa: rios suavizados, nascentes finas).
    Trocar de visão recarrega a página, porque o desenho dos rios muda o relevo e as posições das réguas. */
 const PARAMS = new URLSearchParams(location.search), TV = PARAMS.has('tv');   // ?tv=1: tela cheia para TV/apresentação (sem painel nem botões)
+// na TV o mapa vive dentro da tela de nível (quadro por cima dela), para a tela cheia não se perder ao alternar;
+// aberto direto, volta para lá
+const EMBED = TV && top !== self;
+if (TV && !EMBED) location.replace('../tv.html#bacia');
+const avisarTV = acao => { try { parent.postMessage({tv: acao, tema: ESCURO ? 'dark' : 'light'}, location.origin); } catch {} };
 const ESCURO_INI = (() => { try {   // mesmas regras do site: ?tema=, depois a escolha guardada; sem escolha, a TV é escura e o resto segue o aparelho
   const q = PARAMS.get('tema'); if (q === 'dark' || q === 'light') return q === 'dark';
   const v = localStorage.getItem(TV ? 'tv-tema' : 'monitor-tema-painel'); if (v === 'dark' || v === 'light') return v === 'dark';
@@ -341,8 +346,12 @@ function mudarTema(){
   document.documentElement.dataset.theme = ESCURO ? 'dark' : 'light';
   try { localStorage.setItem(TV ? 'tv-tema' : 'monitor-tema-painel', ESCURO ? 'dark' : 'light'); } catch {}
   precisa = true;
+  if (EMBED) avisarTV('tema');
 }
 const SIMPLES = (() => { try { return (PARAMS.get('visao') ?? (TV ? 'simples' : localStorage.getItem('bacia-visao'))) === 'simples'; } catch { return TV; } })();
+// já na abertura: sem isto a tela detalhada (painel e botões) aparece enquanto as leituras carregam
+if (SIMPLES) document.body.classList.add('simples');
+if (TV){ document.body.classList.add('tv', 'sem-painel'); }
 const EPS_RIO = .02;
 function simplificar(pts, eps){
   const n = pts.length; if (n < 3) return pts;
@@ -856,6 +865,7 @@ function zoomEm(x, y, fator){
 function zoomInicial(){ Z = 1; camX = cam0[0]; camY = cam0[1]; aplicarCamera(); }
 const painelAberto = () => !document.body.classList.contains('sem-painel') && innerWidth > 900;
 function prepararVista(){
+  cacheRios = null;
   const r = cv.getBoundingClientRect();
   DPR = Math.min(devicePixelRatio || 1, 2);
   W = r.width; H = r.height; FS = W < 640 ? .8 : 1;
@@ -908,7 +918,7 @@ function avancarDetalhe(){
 /* ---------- estado ---------- */
 let t = 0, tocando = false, vel = 2;
 let contAgua = 0;
-function atualizarAgua(){ if (!detalhe || !(++contAgua % 4)) base.atualizarAgua(); if (detalhe) detalhe.atualizarAgua(); }
+function atualizarAgua(){ cacheRios = null; if (!detalhe || !(++contAgua % 4)) base.atualizarAgua(); if (detalhe) detalhe.atualizarAgua(); }
 
 /* ---------- desenho ---------- */
 let relogioReal = 0;
@@ -1211,6 +1221,7 @@ function vilinha(x, y, k){
   ctx.restore();
 }
 const FAIXAS = {};
+var cacheRios = null;   // formas dos rios na visão simplificada: refeitas só quando a água ou a tela mudam (era o grosso do tempo de cada quadro)
 function noFaixa(R, s){ // ponto da faixa (já alisada) mais perto da posição s
   let m = null, md = 1e9;
   for (const g of FAIXAS[R.id] || []) for (const q of g){ const d = Math.abs(q.s - s); if (d < md){ md = d; m = q; } }
@@ -1278,14 +1289,21 @@ function formaLago(esc){ // represa: braço d'água que recebe o Paraitinga e o 
 }
 let LAGO = null;
 function desenharRios(esc){
-  const lago = formaLago(esc), todas = {}, pecas = [];
-  for (const id of ['paraibuna', 'jacui', 'chapeu', 'main']) for (const g of (todas[id] = faixaRio(RIO[id], esc))) pecas.push(g);
-  const camada = (extra, cor) => { ctx.fillStyle = cor;
-    for (const g of pecas){ ctx.fill(contornoFaixa(g, extra)); for (const q of [g[0], g.at(-1)]){ ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(.5, q.w / 2 + extra(q)), 0, Math.PI * 2); ctx.fill(); } } };
+  const lago = formaLago(esc), halo = q => (4 + 7 * clamp(q.lev - 1, 0, .8)) * esc, nada = () => 0;   // halo: cresce quando o rio passa da margem
+  if (!cacheRios || cacheRios.esc !== esc){
+    const todas = {}, pecas = [];
+    for (const id of ['paraibuna', 'jacui', 'chapeu', 'main']) for (const g of (todas[id] = faixaRio(RIO[id], esc))) pecas.push(g);
+    cacheRios = {esc, todas, pecas, halo: pecas.map(g => contornoFaixa(g, halo)), agua: pecas.map(g => contornoFaixa(g, nada)),
+      lev: pecas.map(g => g.reduce((a, q) => a + q.lev, 0) / g.length),
+      linha: pecas.map(g => { const P = new Path2D(); g.forEach((q, i) => i ? P.lineTo(q.x, q.y) : P.moveTo(q.x, q.y)); return P; })};
+  }
+  const {todas, pecas} = cacheRios;
+  const camada = (formas, extra, cor) => { ctx.fillStyle = cor;
+    pecas.forEach((g, i) => { ctx.fill(formas[i]); for (const q of [g[0], g.at(-1)]){ ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(.5, q.w / 2 + extra(q)), 0, Math.PI * 2); ctx.fill(); } }); };
   ctx.fillStyle = TH.agHalo; ctx.fill(lago.path(5 * esc));
-  camada(q => (4 + 7 * clamp(q.lev - 1, 0, .8)) * esc, TH.agHalo);   // halo: cresce quando o rio passa da margem
+  camada(cacheRios.halo, halo, TH.agHalo);
   ctx.fillStyle = '#3a86c8'; ctx.fill(lago.path(0));
-  camada(() => 0, '#3a86c8');
+  camada(cacheRios.agua, nada, '#3a86c8');
   ctx.save(); ctx.clip(lago.path(-8 * esc)); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1.5 * esc; ctx.lineCap = 'round';   // ondinhas na represa
   for (let i = 0; i < 7; i++){
     const f = (relogioReal * .12 + i / 7) % 1, x = lago.c[0] + (hash(i, 3) - .5) * lago.a * 1.3, y = lago.c[1] + (hash(i, 9) - .5) * lago.b * 1.2 + (i % 2 ? 1 : -1) * 22 * esc;
@@ -1296,12 +1314,11 @@ function desenharRios(esc){
   ctx.font = `italic 650 ${12 * esc}px system-ui,Segoe UI,sans-serif`; ctx.fillText('Represa de', lago.c[0], lago.c[1] - 9 * esc);
   ctx.font = `italic 800 ${16 * esc}px system-ui,Segoe UI,sans-serif`; ctx.fillText('Paraibuna', lago.c[0], lago.c[1] + 9 * esc);
   ctx.restore();
-  for (const g of pecas){   // água correndo: mais rápida quando o rio está cheio
-    const lev = g.reduce((a, q) => a + q.lev, 0) / g.length;
+  pecas.forEach((g, i) => {   // água correndo: mais rápida quando o rio está cheio
     ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.4, 2.2 * esc);
-    ctx.setLineDash([.01, 18 * esc]); ctx.lineDashOffset = -relogioReal * (12 + 30 * lev) * esc;
-    ctx.beginPath(); g.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.stroke(); ctx.restore();
-  }
+    ctx.setLineDash([.01, 18 * esc]); ctx.lineDashOffset = -relogioReal * (12 + 30 * cacheRios.lev[i]) * esc;
+    ctx.stroke(cacheRios.linha[i]); ctx.restore();
+  });
   const nomes = {main: 'Rio Paraitinga', jacui: 'Rio Jacuí', chapeu: 'Ribeirão do Chapéu', paraibuna: 'Rio Paraibuna'};
   for (const id in nomes){
     let alvo = NOME_S[id];
@@ -1340,7 +1357,7 @@ function desenharCartoes(esc, ocupados){
     const big = !!e.cidade, w = (big ? (RETRATO ? 150 : 196) : 142) * esc, h = (big ? 86 : 70) * esc;
     return {e, p, n, st, cor, tend, big, w, h, lado: LADO[e.cod] || 1};
   });
-  const topo = RETRATO ? 56 : 92, base_ = RETRATO ? H - BASEM : H - 46 * esc;
+  const topo = EMBED ? 12 : RETRATO ? 56 : 92, base_ = RETRATO ? H - BASEM : H - 46 * esc;
   for (const lado of [-1, 1]){
     const fila = itens.filter(i => i.lado === lado).sort((a, b) => RETRATO ? a.p[1] - b.p[1] : a.p[0] - b.p[0]);
     if (RETRATO){   // em pé: duas colunas nas bordas (rio de cima para baixo), cada card na altura do seu pino
@@ -1462,7 +1479,7 @@ function pilulaLegenda(itens, y0, esc, ocupados, cxm, disp, fbase = 12.5){
   ocupados.push([x0, y0, tot, h]);
 }
 function desenharTitulo(esc, ocupados){
-  if (!document.body.classList.contains('sem-painel')) return;
+  if (EMBED || !document.body.classList.contains('sem-painel')) return;   // na TV o título fica no topo da tela de nível
   const x = livreW / 2, ao = aoVivo();
   ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = TH.t1; ctx.font = `800 ${22 * esc}px system-ui,Segoe UI,sans-serif`;
   ctx.fillText('Como a cheia chega a São Luiz do Paraitinga', x, 34 * esc);
@@ -1472,12 +1489,12 @@ function desenharTitulo(esc, ocupados){
 }
 function desenharSimples(){
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  const gb = ctx.createLinearGradient(0, 0, 0, cv.height); gb.addColorStop(0, TH.bg0); gb.addColorStop(1, TH.bg1);
+  const gb = ctx.createLinearGradient(0, 0, 0, cv.height); gb.addColorStop(0, EMBED ? (ESCURO ? '#0d0d0d' : '#f9f9f7') : TH.bg0); gb.addColorStop(1, TH.bg1);   // na TV, o fundo começa na cor do topo dela (sem emenda)
   ctx.fillStyle = gb; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const esc = escInfo();
   if (modoInfo()) desenharChuvaSimples(esc);   // atrás dos rios
-  const ocupados = RETRATO ? [[livreW - 130, 0, 130, 56]] : [[0, 0, Math.min(540, livreW), 90], [livreW - 130, 0, 130, 60], [livreW - 66, H - 176, 66, 176]];
+  const ocupados = EMBED ? [] : RETRATO ? [[livreW - 130, 0, 130, 56]] : [[0, 0, Math.min(540, livreW), 90], [livreW - 130, 0, 130, 60], [livreW - 66, H - 176, 66, 176]];
   desenharRios(esc);
   if (!modoInfo()){ desenharRotulos(ocupados, true); desenharChuva(ocupados); return; }
   desenharTitulo(esc, ocupados);
@@ -1685,8 +1702,8 @@ cena.addEventListener('dblclick', e => { if (e.target.closest('button')) return;
 $('#btn-tema').onclick = mudarTema;
 addEventListener('keydown', e => { if ((e.key === 't' || e.key === 'T') && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA/.test(document.activeElement?.tagName)) mudarTema(); });
 if (TV){   // na TV os botões somem depois de 4 s sem mexer (como no modo TV do painel)
-  const vp = document.querySelector('.voltar-painel'); vp.textContent = '‹ Modo TV'; vp.href = '../tv.html';
-  let oc; const acordar = () => { document.body.classList.remove('ocioso'); clearTimeout(oc); oc = setTimeout(() => document.body.classList.add('ocioso'), 4000); };
+  addEventListener('keydown', e => { if ((e.key === 'f' || e.key === 'F') && !e.ctrlKey && !e.metaKey && !e.altKey) avisarTV('tela'); });
+  let oc; const acordar = () => { if (EMBED) avisarTV('acordar'); document.body.classList.remove('ocioso'); clearTimeout(oc); oc = setTimeout(() => document.body.classList.add('ocioso'), 4000); };
   ['mousemove', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, acordar)); acordar();
 }
 document.querySelectorAll('.visoes button').forEach(b => {
@@ -1922,8 +1939,10 @@ cena.addEventListener('pointermove', ev => {
 });
 
 /* ---------- laço ---------- */
-let ult = performance.now(), tPainel = -1;
+let ult = performance.now(), tPainel = -1, parado = false;
 function quadro(agora){
+  if (EMBED && frameElement?.hidden){ parado = true; return; }   // TV mostrando o nível: o mapa não desenha (volta com retomar)
+  if (TV && agora - ult < 30){ requestAnimationFrame(quadro); return; }   // TV: até ~30 quadros/s bastam para a água correr e poupam aparelhos fracos
   const dt = Math.min(.1, (agora - ult) / 1000); ult = agora; relogioReal += dt;
   if (tocando){ t = Math.min(JANELA, t + dt * vel * 1.2); if (t >= JANELA){ tocando = false; $('#play').textContent = '▶'; } precisa = true; }
   avancarDetalhe();
@@ -1932,9 +1951,8 @@ function quadro(agora){
   if (Math.abs(t - tPainel) > .049 || tPainel < 0){ atualizarPainel(); tPainel = t; }
   requestAnimationFrame(quadro);
 }
+window.retomar = () => { if (parado){ parado = false; ult = performance.now(); precisa = true; requestAnimationFrame(quadro); } };
 t = JANELA;
-if (SIMPLES) document.body.classList.add('simples');
-if (TV){ document.body.classList.add('tv', 'sem-painel'); }
 if (SIMPLES && !TV && innerWidth > 900){ document.body.classList.add('sem-painel'); $('#painel-btn').textContent = '‹ Painel'; $('#painel-btn').setAttribute('aria-expanded', false); }   // simplificado: painel recolhido por padrão (o botão reabre)
 base.gerarLinhas(0, base.nv); base.finalizar(); gerarCidade(); montarRegua(); prepararVista(); atualizarAgua(); atualizarPainel();
 requestAnimationFrame(quadro);
