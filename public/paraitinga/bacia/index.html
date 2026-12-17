@@ -397,6 +397,7 @@ const EST = [
 for (const e of EST) e.uv = geo(...e.ll);
 for (const e of EST){ e.R = RIO[e.rio]; e.s = pertoNoRio(e.R, e.uv[0], e.uv[1])[1]; }
 const E = Object.fromEntries(EST.map(e => [e.cod, e]));
+E.sp35388.sPino = E.sp35388.s - .03;   // só o desenho: o pino da régua do Ribeira fica um pouco mais acima da cidade (o modelo do rio continua usando a posição real)
 E.sp664.s = pertoNoRio(E.sp664.R, .335, .235)[1];   // na ilustração a Passarela fica bem no meio da cidade (a lente do mapa a deslocava para jusante); a do Ribeira fica um pouco antes
 /* pluviômetros da SP Águas que só medem chuva (sem régua de nível): mostram a nuvem quando choveu */
 const PLUVIOS = [
@@ -1027,19 +1028,18 @@ function desenharRotulos(ocupados){
     textoHalo(L.t, p[0], p[1] + (L.dy || 0), '#22313a', L.peq ? 12.5 : 14.5, L.peq ? '600' : '750', ocupados);
     if (L.sub) textoHalo(L.sub, p[0], p[1] + 14, '#4b5d66', 11.5, '500', ocupados);
   }
-  if (matriz){ const p = proj(matriz.u, matriz.v); textoHalo('Igreja Matriz', p[0], p[1] + 18, '#5a3a24', 11.5, '650', ocupados); }
   const pc = proj(.335, .235), lado = horizontal ? [0, 64] : [-90, 0];
   textoHalo('São Luiz do', pc[0] + lado[0], pc[1] + lado[1], '#1d2b33', 17, '800', ocupados);
   textoHalo('Paraitinga', pc[0] + lado[0], pc[1] + lado[1] + 18, '#1d2b33', 17, '800', ocupados);
   const rep = desenharRepresa();
   // réguas: a da cidade primeiro (prioridade de posição)
   const lista = [...EST].sort((a, b) => (b.cidade ? 1 : 0) - (a.cidade ? 1 : 0));
-  const pinos = lista.map(e => ({e, p: proj(...pontoNoRio(e.R, e.s))}));
+  const pinos = lista.map(e => ({e, p: proj(...pontoNoRio(e.R, e.sPino ?? e.s))}));
   for (const {p} of pinos) ocupados.push([p[0] - 6, p[1] - 6, 12, 12]);
   for (const {e, p} of pinos){
     const n = leituraM(e, t), st = n == null ? -1 : statusDe(n, e.cotas), n1 = leituraM(e, Math.max(0, t - 2)), d = n != null && n1 != null ? n - n1 : 0;   // tendência pelas últimas 2 h (subida lenta também conta)
     const seta = d > .02 ? ' ↑' : d < -.02 ? ' ↓' : '', cor = n == null ? '#7a8a93' : d > .02 ? '#d8402b' : d < -.02 ? '#2e9e5b' : '#3d7fb5';   // subindo vermelho, baixando verde, estável azul
-    const op = e.cod === 'sp489' ? [[105, -28], [105, -70], [0, -56], [100, 60]] : e.cod === 'sp35413' ? [[0, -40], [-60, -60], [60, -60], [0, -90]] : e.cod === 'sp35388' ? [[-150, 104], [-190, 90], [-60, 150], [0, 150]] : e.cidade ? [[120, 58], [120, 100], [150, -30], [-120, 60], [0, 120], [0, -60]] : opcoesEtiqueta;
+    const op = e.cod === 'sp489' ? [[105, -28], [105, -70], [0, -56], [100, 60]] : e.cod === 'sp35413' ? [[0, -40], [-60, -60], [60, -60], [0, -90]] : e.cod === 'sp35402' ? [[0, 62], [0, 90], [-70, 80], [70, 80], [0, 125], ...opcoesEtiqueta] : e.cod === 'sp35388' ? [[-150, 104], [-190, 90], [-60, 150], [0, 150]] : e.cidade ? [[120, 58], [120, 100], [150, -30], [-120, 60], [0, 120], [0, -60]] : opcoesEtiqueta;
     const valor = n == null ? (carregando ? '…' : 'sem leitura') : `${fmt(n)} m${seta}`, compacto = !horizontal || W < 640;
     const cx0 = compacto ? colocar(ocupados, p[0], p[1], [`Régua ${e.curto} · ${valor}`], cor, '#fff', e.cidade ? 13.5 : 12.5, 'lados', true)
       : colocar(ocupados, p[0], p[1], ['Régua ' + e.curto, valor], cor, '#fff', e.cidade ? 14 : 12, op, true);
