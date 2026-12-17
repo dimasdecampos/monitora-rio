@@ -160,6 +160,8 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
 </style>
 </head>
 <body>
+<script>/* modo TV: classes já na primeira linha, antes de a página aparecer (sem isto o painel e os botões da visão detalhada piscam enquanto o resto carrega) */
+{ const q = new URLSearchParams(location.search); if (q.has('tv')){ document.body.classList.add('tv', 'sem-painel'); if ((q.get('visao') || 'simples') === 'simples') document.body.classList.add('simples'); } }</script>
 <main class="app">
   <a class="voltar-painel" href="../">‹ Voltar ao painel</a>
   <button class="btn-tema" id="btn-tema" type="button" aria-label="Mudar entre tema claro e escuro" title="Tema claro ou escuro (T)">◐</button>
