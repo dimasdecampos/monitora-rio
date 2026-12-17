@@ -116,6 +116,11 @@ as últimas 48 h, as réguas rio acima e a chuva medida e prevista. Atualiza soz
 5 min, mantém a tela acesa e esconde o cursor. Tecla **F** liga a tela cheia;
 `tv.html?tema=light` usa o tema claro.
 
+**Chuva prevista no mapa da bacia** (infográfico, só no Paraitinga): o botão "Chuva prevista" (tecla **C**) troca os
+cards das réguas por nuvens com a chuva prevista em cada ponto de `pontos_chuva`, em Catuçaba e no Rio Jacuí (Open-Meteo). Cada clique avança:
+24 h → 48 h → 72 h (sempre somadas a partir de agora) → réguas. Mais chuva, nuvem maior, mais escura e com mais pingos.
+O card da Passarela continua na tela. No modo TV o botão só aparece com o mapa da bacia aberto.
+
 Cartões menos usados começam fechados para economizar espaço; o navegador lembra o que
 cada visitante abriu.
 

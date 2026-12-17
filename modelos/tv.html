@@ -120,6 +120,7 @@
   /* mapa da bacia: ocupa o lugar do corpo, com o mesmo topo (mesma página, para a tela cheia continuar) */
   #fBacia { width: calc(100% + 4.8vmin); height: 100%; min-height: 0; margin: 0 -2.4vmin; border: 0; }
   #tBacia, body.mapa .rio, body.mapa #tCidade, body.mapa .corpo, body.mapa .rodape { display: none; }
+  #bChuva { display: none; } body.mapa #bChuva { display: inline-block; }   /* só no mapa da bacia */
   body.mapa #tBacia { display: inline; color: var(--tinta); font-weight: 700; }
   body.mapa .tela { height: 100vh; height: 100dvh; padding-bottom: 0; grid-template-rows: auto 1fr; }   /* sem a linha do rodapé (escondido): sobrava uma faixa no fim */
   #fBacia { display: block; }
@@ -177,6 +178,7 @@
     <div class="botoes">
       <button id="bTela" type="button">⛶ Tela cheia</button>
       <button id="bTema" type="button">◐ Tema</button>
+      <button id="bChuva" type="button">Chuva prevista</button>
       <a href="bacia/?tv=1" id="aBacia" hidden><button type="button">Mapa da bacia</button></a><!-- troca para o mapa na mesma tela, sem sair da tela cheia -->
       <a href="./"><button type="button">Painel completo</button></a>
     </div>
@@ -581,8 +583,13 @@ addEventListener("message", e => {
   if (e.origin !== location.origin || !e.data?.tv) return;
   if (e.data.tv === "tela") { $("#bTela").click(); $("#fBacia")?.focus(); }
   else if (e.data.tv === "acordar") acordar();
+  else if (e.data.tv === "chuva") $("#bChuva").textContent = e.data.texto;
   else if (e.data.tv === "tema") { document.documentElement.dataset.theme = e.data.tema; guardar("tema", e.data.tema); desenharTudo(); }
 });
+// no mapa: cada clique avança a chuva prevista (24, 48, 72 h e de volta às réguas; tecla C)
+const alternarChuvaBacia = () => { const m = $("#fBacia")?.contentWindow; if (document.body.classList.contains("mapa")) m?.alternarChuva?.(); };
+$("#bChuva").onclick = alternarChuvaBacia;
+addEventListener("keydown", e => { if ((e.key === "c" || e.key === "C") && !e.ctrlKey && !e.metaKey && !e.altKey) alternarChuvaBacia(); });
 // em pé: o gráfico vai até o fim da primeira tela (rio acima e chuva ficam abaixo, rolando)
 function ajustarEmPe() {
   const g = $(".grafico");
