@@ -494,6 +494,11 @@ function leituraCm(cod, tt){
   return lerp(L.cm[lo], L.cm[hi], (x - a[lo]) / (a[hi] - a[lo]));
 }
 const leituraM = (e, tt) => { const c = leituraCm(e.cod, tt); return c == null ? null : c / 100; };
+function tendencia(e, tt){   // variação (m) em TEND_H horas, contada da última leitura até tt para trás (como a tela de TV)
+  const L = LEIT[e.cod]; if (!L?.ms.length) return null;
+  const fimH = Math.min(tt, (L.ms.at(-1) - T0) / 36e5), a = leituraM(e, fimH), b = leituraM(e, fimH - TEND_H);
+  return a == null || b == null ? null : Math.round((a - b) * 1e4) / 1e4;   // arredondado: 4,046 − 3,996 dá 0,04999… e não chegava aos 5 cm
+}
 function chuvaHora(cod, tt){
   const L = LEIT[cod]; if (!L) return 0;
   const x = msDe(tt); let s = 0;
@@ -1123,7 +1128,7 @@ function desenharRotulos(ocupados, semNomes){
   const pinos = lista.map(e => ({e, p: proj(...pontoNoRio(e.R, e.sPino ?? e.s))}));
   for (const {p} of pinos) ocupados.push([p[0] - 6, p[1] - 6, 12, 12]);
   for (const {e, p} of pinos){
-    const n = leituraM(e, t), st = n == null ? -1 : statusDe(n, e.cotas), n1 = leituraM(e, Math.max(0, t - TEND_H)), d = n != null && n1 != null ? n - n1 : 0;   // tendência pelas últimas 3 h
+    const n = leituraM(e, t), st = n == null ? -1 : statusDe(n, e.cotas), d = n == null ? 0 : tendencia(e, t) ?? 0;   // tendência pelas últimas 3 h
     const seta = d >= TEND_M ? ' ↑' : d <= -TEND_M ? ' ↓' : '', cor = n == null ? '#7a8a93' : d >= TEND_M ? '#d8402b' : d <= -TEND_M ? '#2e9e5b' : '#3d7fb5';   // subindo vermelho, baixando verde, estável azul
     const op = e.cod === 'sp489' ? [[105, -28], [105, -70], [0, -56], [100, 60]] : e.cod === 'sp35413' ? [[0, -40], [-60, -60], [60, -60], [0, -90]] : e.cod === 'sp35402' ? [[0, 62], [0, 90], [-70, 80], [70, 80], [0, 125], ...opcoesEtiqueta] : e.cod === 'sp35388' ? [[-150, 104], [-190, 90], [-60, 150], [0, 150]] : e.cidade ? [[120, 58], [120, 100], [150, -30], [-120, 60], [0, 120], [0, -60]] : opcoesEtiqueta;
     const valor = n == null ? (carregando ? '…' : 'sem leitura') : `${fmt(n)} m${seta}`, compacto = !horizontal || W < 640;
@@ -1174,7 +1179,7 @@ function sLago(R){ // onde o rio entra na represa (null se não entra)
   return R.sLagoS;
 }
 function faixaRio(R, esc){ // rio e represa numa forma só: o rio engrossa e, ao entrar na represa, se abre em lago
-  const passo = Math.max(1, Math.floor(R.n / 900)), s0 = R.id === 'paraibuna' ? .4 : 0, sL = sLago(R), g = [];
+  const passo = Math.max(1, Math.floor(R.n / 900)), s0 = R.id === 'paraibuna' ? (EMBED ? .46 : .4) : 0,   /* na TV o Paraibuna nasce um pouco mais abaixo: não encosta no card do Chapéu */ sL = sLago(R), g = [];
   for (let k = 0; k < R.n; k += passo){
     const s = R.s[k]; if (s < s0) continue;
     const p = proj(R.P[k][0], R.P[k][1]), lev = clamp((nivel(R, s, t) - BASE) / (3.12 - BASE), 0, 1.8);
@@ -1370,7 +1375,7 @@ function desenharCidade(esc, ocupados){
 function desenharCartoes(esc, ocupados){
   CAIXAS.length = 0;
   const itens = EST.map(e => {
-    const p = noFaixa(e.R, e.sPino ?? e.s), n = leituraM(e, t), n1 = leituraM(e, Math.max(0, t - TEND_H)), d = n != null && n1 != null ? n - n1 : 0;
+    const p = noFaixa(e.R, e.sPino ?? e.s), n = leituraM(e, t), d = n == null ? 0 : tendencia(e, t) ?? 0;
     const st = n == null ? -1 : statusDe(n, e.cotas), cor = n == null ? '#8a979e' : d >= TEND_M ? '#d8402b' : d <= -TEND_M ? '#2e9e5b' : '#3d7fb5';   // mesma regra do mapa detalhado: subindo vermelho, baixando verde, estável azul
     const tend = n == null ? '' : d >= TEND_M ? '↑ subindo' : d <= -TEND_M ? '↓ baixando' : '→ estável';
     const big = !!e.cidade, w = (big ? (RETRATO ? 150 : 196) : 142) * esc, h = (big ? 86 : 70) * esc;
@@ -1815,7 +1820,7 @@ function abrirFicha(cod){
   // números de agora
   const ult = L?.ms.length ? {ms: L.ms.at(-1), cm: L.cm.at(-1)} : null;
   const velho = !ult || Date.now() - ult.ms > 2 * 36e5;
-  const n2 = leituraCm(cod, JANELA - TEND_H), dv = ult && n2 != null ? ult.cm - n2 : null;
+  const dv = ult ? (v => v == null ? null : v * 100)(tendencia(e, JANELA)) : null;
   const tend = dv == null || velho ? '—' : dv >= TEND_M * 100 ? `subindo ${Math.round(dv)} cm em 3 h` : dv <= -TEND_M * 100 ? `baixando ${Math.round(-dv)} cm em 3 h` : 'estável';
   const st = ult ? statusDe(ult.cm / 100, e.cotas) : -1;
   const nor = NORMAL[cod];
