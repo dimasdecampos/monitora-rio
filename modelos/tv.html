@@ -164,6 +164,7 @@
     <div class="botoes">
       <button id="bTela" type="button">⛶ Tela cheia</button>
       <button id="bTema" type="button">◐ Tema</button>
+      <a href="bacia/?tv=1" id="aBacia" hidden><button type="button">Mapa da bacia</button></a>
       <a href="./"><button type="button">Painel completo</button></a>
     </div>
     <div class="relogio"><b id="relHora">--:--</b><span id="relData"></span></div>
@@ -558,6 +559,8 @@ let redim; addEventListener("resize", () => { clearTimeout(redim); redim = setTi
 (async function iniciar() {
   document.documentElement.dataset.theme = new URLSearchParams(location.search).get("tema") || ler("tema", "dark");
   relogio(); setInterval(relogio, 10e3); acordar(); manterAcesa();
+  // atalho para o mapa da bacia: só aparece nas bacias que têm essa página (a do Paraibuna não tem)
+  fetch("bacia/index.html", { method: "HEAD" }).then(r => { if (r.ok) $("#aBacia").hidden = false; }).catch(() => {});
   config = await fetch("config.json").then(r => r.json());
   COTAS.forEach(n => n.nome = config.faixas?.nomes?.[n.chave] || n.nome);   // nomes das cotas: config.faixas.nomes
   for (const r of config.rios) for (const e of r.estacoes) estacoes[e.codigo] = e;
