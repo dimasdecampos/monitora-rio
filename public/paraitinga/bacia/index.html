@@ -241,7 +241,7 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
         <span class="sw" style="background:#3d7fb5;border-radius:50%"></span><span>Régua com o rio estável</span>
         <span class="sw" style="background:#2e9e5b;border-radius:50%"></span><span>Régua com o rio baixando</span>
       </div>
-      <p class="nota">Níveis e chuva medidos pelas réguas da SP Águas e pela da ANA (dados provisórios, podem ter falhas). A da ANA usa outra escala: marca cerca de 1,23 m a mais que a da Passarela. A chuva também vem dos pluviômetros de Campos de Cunha e do Bairro do Pinga, e só aparece quando choveu ou está chovendo. A cor de cada régua mostra a tendência das últimas 2 horas (vermelho subindo, azul estável, verde baixando). O mapa é uma ilustração fora de escala: a água desenhada fora do leito é uma aproximação feita a partir do nível das réguas, não um mapa de inundação. Traçado dos rios: OpenStreetMap (© colaboradores, ODbL), simplificado; o trecho entre a régua de Catuçaba e o início do Chapéu mapeado, e o caminho dentro da represa, são aproximados. Em emergência ligue para a Defesa Civil (199).</p>
+      <p class="nota">Níveis e chuva medidos pelas réguas da SP Águas e pela da ANA (dados provisórios, podem ter falhas). A da ANA usa outra escala: marca cerca de 1,23 m a mais que a da Passarela. A chuva também vem dos pluviômetros de Campos de Cunha e do Bairro do Pinga, e só aparece quando choveu ou está chovendo. A cor de cada régua mostra a tendência das últimas 3 horas, a partir de 5 cm (vermelho subindo, azul estável, verde baixando). O mapa é uma ilustração fora de escala: a água desenhada fora do leito é uma aproximação feita a partir do nível das réguas, não um mapa de inundação. Traçado dos rios: OpenStreetMap (© colaboradores, ODbL), simplificado; o trecho entre a régua de Catuçaba e o início do Chapéu mapeado, e o caminho dentro da represa, são aproximados. Em emergência ligue para a Defesa Civil (199).</p>
     </div>
   </aside>
 </main>
@@ -542,6 +542,7 @@ const STATUS = [
   {nome:'Normal', cor:'#2e9e5b'}, {nome:'Atenção', cor:'#d9a400'}, {nome:'Alerta', cor:'#ee8300'},
   {nome:'Emergência', cor:'#df4a28'}, {nome:'Transbordamento', cor:'#9b1c4a'}];
 const SEM_COTA = {nome:'Sem cota oficial', cor:'#557584'};
+const TEND_H = 3, TEND_M = .05;   // tendência: variação em 3 h, a partir de 5 cm (a mesma regra da tela de TV)
 let COTA_CIDADE = [1.919, 2.319, 2.72, 3.12];
 const statusDe = (v, cotas) => {
   if (!cotas || cotas.every(c => c == null)) return -1;
@@ -1122,8 +1123,8 @@ function desenharRotulos(ocupados, semNomes){
   const pinos = lista.map(e => ({e, p: proj(...pontoNoRio(e.R, e.sPino ?? e.s))}));
   for (const {p} of pinos) ocupados.push([p[0] - 6, p[1] - 6, 12, 12]);
   for (const {e, p} of pinos){
-    const n = leituraM(e, t), st = n == null ? -1 : statusDe(n, e.cotas), n1 = leituraM(e, Math.max(0, t - 2)), d = n != null && n1 != null ? n - n1 : 0;   // tendência pelas últimas 2 h (subida lenta também conta)
-    const seta = d > .02 ? ' ↑' : d < -.02 ? ' ↓' : '', cor = n == null ? '#7a8a93' : d > .02 ? '#d8402b' : d < -.02 ? '#2e9e5b' : '#3d7fb5';   // subindo vermelho, baixando verde, estável azul
+    const n = leituraM(e, t), st = n == null ? -1 : statusDe(n, e.cotas), n1 = leituraM(e, Math.max(0, t - TEND_H)), d = n != null && n1 != null ? n - n1 : 0;   // tendência pelas últimas 3 h
+    const seta = d >= TEND_M ? ' ↑' : d <= -TEND_M ? ' ↓' : '', cor = n == null ? '#7a8a93' : d >= TEND_M ? '#d8402b' : d <= -TEND_M ? '#2e9e5b' : '#3d7fb5';   // subindo vermelho, baixando verde, estável azul
     const op = e.cod === 'sp489' ? [[105, -28], [105, -70], [0, -56], [100, 60]] : e.cod === 'sp35413' ? [[0, -40], [-60, -60], [60, -60], [0, -90]] : e.cod === 'sp35402' ? [[0, 62], [0, 90], [-70, 80], [70, 80], [0, 125], ...opcoesEtiqueta] : e.cod === 'sp35388' ? [[-150, 104], [-190, 90], [-60, 150], [0, 150]] : e.cidade ? [[120, 58], [120, 100], [150, -30], [-120, 60], [0, 120], [0, -60]] : opcoesEtiqueta;
     const valor = n == null ? (carregando ? '…' : 'sem leitura') : `${fmt(n)} m${seta}`, compacto = !horizontal || W < 640;
     const cx0 = compacto ? colocar(ocupados, p[0], p[1], [`Régua ${e.curto} · ${valor}`], cor, '#fff', e.cidade ? 13.5 : 12.5, 'lados', true)
@@ -1369,9 +1370,9 @@ function desenharCidade(esc, ocupados){
 function desenharCartoes(esc, ocupados){
   CAIXAS.length = 0;
   const itens = EST.map(e => {
-    const p = noFaixa(e.R, e.sPino ?? e.s), n = leituraM(e, t), n1 = leituraM(e, Math.max(0, t - 2)), d = n != null && n1 != null ? n - n1 : 0;
-    const st = n == null ? -1 : statusDe(n, e.cotas), cor = n == null ? '#8a979e' : d > .02 ? '#d8402b' : d < -.02 ? '#2e9e5b' : '#3d7fb5';   // mesma regra do mapa detalhado: subindo vermelho, baixando verde, estável azul
-    const tend = n == null ? '' : d > .02 ? '↑ subindo' : d < -.02 ? '↓ baixando' : '→ estável';
+    const p = noFaixa(e.R, e.sPino ?? e.s), n = leituraM(e, t), n1 = leituraM(e, Math.max(0, t - TEND_H)), d = n != null && n1 != null ? n - n1 : 0;
+    const st = n == null ? -1 : statusDe(n, e.cotas), cor = n == null ? '#8a979e' : d >= TEND_M ? '#d8402b' : d <= -TEND_M ? '#2e9e5b' : '#3d7fb5';   // mesma regra do mapa detalhado: subindo vermelho, baixando verde, estável azul
+    const tend = n == null ? '' : d >= TEND_M ? '↑ subindo' : d <= -TEND_M ? '↓ baixando' : '→ estável';
     const big = !!e.cidade, w = (big ? (RETRATO ? 150 : 196) : 142) * esc, h = (big ? 86 : 70) * esc;
     return {e, p, n, st, cor, tend, big, w, h, lado: LADO[e.cod] || 1};
   });
@@ -1483,7 +1484,7 @@ function desenharChuvaSimples(esc){ // no ponto real de cada pluviômetro (os da
   });
 }
 function desenharLegenda(esc, ocupados){
-  const tend = [{cor: '#d8402b', txt: '↑ subindo'}, {cor: '#3d7fb5', txt: '→ estável'}, {cor: '#2e9e5b', txt: '↓ baixando'}, {txt: '(2 h)'}];
+  const tend = [{cor: '#d8402b', txt: '↑ subindo'}, {cor: '#3d7fb5', txt: '→ estável'}, {cor: '#2e9e5b', txt: '↓ baixando'}, {txt: '(3 h)'}];
   const stat = STATUS.map(q => ({cor: q.cor, txt: q.nome, quad: true})), chuva = {nuvem: true, txt: 'chuva na última hora'};
   // endereço do site no rodapé (aparece também na TV)
   ctx.save(); ctx.font = `700 ${(RETRATO ? 12 : 13.5 * Math.max(.9, esc)) }px system-ui,Segoe UI,sans-serif`; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
@@ -1814,8 +1815,8 @@ function abrirFicha(cod){
   // números de agora
   const ult = L?.ms.length ? {ms: L.ms.at(-1), cm: L.cm.at(-1)} : null;
   const velho = !ult || Date.now() - ult.ms > 2 * 36e5;
-  const n2 = leituraCm(cod, JANELA - 2), dv = ult && n2 != null ? ult.cm - n2 : null;
-  const tend = dv == null || velho ? '—' : dv > 2 ? `subindo ${Math.round(dv)} cm em 2 h` : dv < -2 ? `baixando ${Math.round(-dv)} cm em 2 h` : 'estável';
+  const n2 = leituraCm(cod, JANELA - TEND_H), dv = ult && n2 != null ? ult.cm - n2 : null;
+  const tend = dv == null || velho ? '—' : dv >= TEND_M * 100 ? `subindo ${Math.round(dv)} cm em 3 h` : dv <= -TEND_M * 100 ? `baixando ${Math.round(-dv)} cm em 3 h` : 'estável';
   const st = ult ? statusDe(ult.cm / 100, e.cotas) : -1;
   const nor = NORMAL[cod];
   let pico48 = null;

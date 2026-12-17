@@ -69,8 +69,8 @@
   @keyframes borda { 50% { box-shadow: inset 0 0 0 .6vmin var(--cor-status); } }
   .agora > * { position: relative; }
   .info { display: flex; flex-direction: column; min-width: 0; }
-  .status { display: inline-flex; align-items: center; gap: 1.2vmin; font-size: 4.6vmin; font-weight: 800; letter-spacing: -.01em; margin-top: 1vmin; }
-  .status i { width: 3vmin; height: 3vmin; border-radius: 50%; background: var(--cor-status); }
+  .status { display: inline-flex; align-items: center; gap: 1.2vmin; font-size: 3.9vmin; white-space: nowrap; font-weight: 800; letter-spacing: -.01em; margin-top: 1vmin; }
+  .status i { flex: none; width: 3vmin; height: 3vmin; border-radius: 50%; background: var(--cor-status); }   /* flex: none: num 16:9 o nome longo a espremia até sumir */
   .num { font-size: 17vmin; font-weight: 800; line-height: .95; letter-spacing: -.04em; font-variant-numeric: tabular-nums; margin-top: 1.5vmin; }
   .num small { font-size: 6vmin; font-weight: 600; color: var(--tinta-2); margin-left: 1vmin; letter-spacing: 0; }
   .tend { font-size: 3.4vmin; font-weight: 700; margin-top: 1.4vmin; }
@@ -83,8 +83,8 @@
   /* régua vertical com as cotas */
   .regua { width: 17vmin; position: relative; margin: 1vmin 0 1vmin; }
   .fatos { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6vmin 2vmin; margin-top: 3vmin; padding-top: 2vmin; border-top: 1px solid var(--borda); flex: 1; align-content: space-evenly; }
-  .fatos b { display: block; font-size: 4.4vmin; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.15; }
-  .fatos span { font-size: 2vmin; color: var(--tinta-2); }
+  .fatos b { display: block; font-size: 3.9vmin; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.15; white-space: nowrap; }
+  .fatos span { font-size: 1.8vmin; color: var(--tinta-2); white-space: nowrap; }
   .regua .tubo { position: absolute; left: 0; width: 3.2vmin; top: 0; bottom: 0; border-radius: 1.6vmin; background: var(--superficie-2); overflow: hidden; }
   .regua .agua { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(0deg, var(--acento), color-mix(in srgb, var(--acento) 45%, transparent)); transition: height 1s; }
   .regua .cota { position: absolute; left: 0; width: 3.8vmin; height: 0; border-top: .35vmin solid; }
@@ -96,21 +96,24 @@
   .mini b { display: block; font-size: 5vmin; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.1; }
   .mini b small { font-size: 2.4vmin; color: var(--tinta-2); font-weight: 500; }
   .mini span { font-size: 1.9vmin; color: var(--tinta-2); }
+  .mini .nq { font-style: normal; white-space: nowrap; }
   .mini .depois { display: block; font-size: 1.9vmin; color: var(--tinta-2); }
   .mini .depois b { display: inline; font-size: 2.3vmin; font-weight: 700; color: var(--tinta); }
   .acima { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2vmin; margin-top: 1.2vmin; }
   .est { background: var(--superficie-2); border-radius: 1.2vmin; padding: 1.2vmin 1.4vmin; border-left: .6vmin solid var(--cor, var(--tinta-3)); min-width: 0; }
-  .est .n { font-size: 1.9vmin; color: var(--tinta-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .est .n { font-size: 1.7vmin; color: var(--tinta-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .est b { display: block; font-size: 3.4vmin; font-weight: 750; font-variant-numeric: tabular-nums; line-height: 1.15; }
   .est .d { font-size: 2vmin; font-weight: 650; }
   .est .d.sobe { color: var(--sobe); } .est .d.desce { color: var(--desce); }
-  .est .t { font-size: 1.8vmin; color: var(--tinta-2); }
+  .est .t { font-size: 1.6vmin; color: var(--tinta-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   /* gráfico */
   .grafico { display: flex; flex-direction: column; flex: 1; }
   [hidden] { display: none !important; }
   .grafico .cab { display: flex; align-items: baseline; gap: 2vmin; }
-  .grafico .leg { margin-left: auto; display: flex; gap: 1.8vmin; font-size: 1.9vmin; color: var(--tinta-2); }
+  .grafico .cab .rot { white-space: nowrap; }
+  .grafico .leg { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .4vmin 1.8vmin; font-size: 1.9vmin; color: var(--tinta-2); }
+  .grafico .leg span { white-space: nowrap; }
   .grafico .leg i { display: inline-block; width: 2vmin; height: .5vmin; vertical-align: middle; margin-right: .6vmin; border-radius: .3vmin; }
   .grafico .area { position: relative; flex: 1; min-height: 0; margin-top: 1vmin; }
 
@@ -120,7 +123,7 @@
   body.mapa #tBacia { display: inline; color: var(--tinta); font-weight: 700; }
   body.mapa .tela { height: 100vh; height: 100dvh; padding-bottom: 0; grid-template-rows: auto 1fr; }   /* sem a linha do rodapé (escondido): sobrava uma faixa no fim */
   #fBacia { display: block; }
-  .rodape { display: flex; gap: 2vmin; font-size: 2vmin; color: var(--tinta-2); }
+  .rodape { display: flex; gap: 2vmin; font-size: 1.8vmin; color: var(--tinta-2); white-space: nowrap; }
   .rodape b { color: var(--tinta); }
   .rodape .dir { margin-left: auto; }
 
@@ -144,13 +147,13 @@
     .tend { font-size: 14px; margin-top: 2px; } .tend span { font-size: 11.5px; margin-left: 4px; }
     .nota { font-size: 11px; }
     .fatos { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 6px; padding-top: 6px; gap: 4px 8px; flex: none; }
-    .fatos b { font-size: 14px; } .fatos span { font-size: 9.5px; line-height: 1.2; display: block; }
+    .fatos b { font-size: 14px; white-space: normal; } .fatos span { font-size: 9.5px; line-height: 1.2; display: block; white-space: normal; }
     .hora { font-size: 10.5px; padding-top: 4px; }
     /* em pé a régua é baixa: só os valores (os nomes estão na legenda do gráfico) */
     .regua { width: 58px; margin: 4px 0; } .regua .tubo { width: 12px; border-radius: 6px; }
     .regua .cota { width: 16px; border-top-width: 2px; } .regua .cota span { left: 20px; font-size: 0; } .regua .cota span b { font-size: 10.5px; }
     .grafico .cab { flex-wrap: wrap; gap: 2px 8px; }
-    .grafico .leg { margin-left: 0; flex-wrap: wrap; gap: 2px 10px; font-size: 10.5px; } .grafico .leg i { width: 10px; height: 3px; margin-right: 3px; }
+    .grafico .leg { margin-left: 0; justify-content: flex-start; flex-wrap: wrap; gap: 2px 10px; font-size: 10.5px; } .grafico .leg i { width: 10px; height: 3px; margin-right: 3px; }
     .grafico .area { flex: 1; height: auto; min-height: 0; margin-top: 4px; }
     .acima { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 5px; }
     .est { padding: 4px 6px; border-left-width: 3px; border-radius: 6px; }
@@ -158,7 +161,7 @@
     .linha { gap: 6px; margin-top: 4px; } .mini b { font-size: 16px; } .mini b small { font-size: 10px; }
     .mini span, .mini .depois { font-size: 9.5px; line-height: 1.25; } .mini .depois b { font-size: 10px; }
     .card .rot { line-height: 1.2; }
-    .rodape { font-size: 10px; flex-wrap: wrap; gap: 2px 8px; } .rodape > span:first-child { display: none; }
+    .rodape { font-size: 10px; flex-wrap: wrap; gap: 2px 8px; white-space: normal; } .rodape > span:first-child { display: none; }
     /* no mapa os botões aparecem também em pé: são o caminho de volta */
     body.mapa .topo { flex-wrap: wrap; } body.mapa .botoes { display: flex; order: 3; width: 100%; }
     #fBacia { width: calc(100% + 20px); margin: 0 -10px; }
@@ -192,7 +195,7 @@
           <div><b id="fPico">—</b><span id="fPicoT">pico nas últimas 48 h</span></div>
           <div><b id="fD3">—</b><span>variação em 3 h</span></div>
           <div><b id="fAcima">—</b><span id="fAcimaT">acima da atenção (1,92 m)</span></div>
-          <div><b id="fMin">—</b><span>mínimo nas últimas 48 h</span></div>
+          <div><b id="fMin">—</b><span>mínimo em 48 h</span></div>
         </div>
         <div class="hora" id="sHora"></div>
       </div>
@@ -223,7 +226,7 @@
   </main>
 
   <footer class="rodape">
-    <span>Dados: SP Águas, ANA e Open-Meteo · atualiza sozinho a cada 5 min</span>
+    <span>Dados: SP Águas, ANA e Open-Meteo · a cada 5 min</span>
     <span class="dir"><b>Níveis oficiais da SP Águas (SAISP) · previsões experimentais, cálculo próprio.</b> Em risco, ligue <b>199</b> (Defesa Civil) ou <b>193</b> (Bombeiros).</span>
   </footer>
 </div>
@@ -406,7 +409,7 @@ function desenharAgora(ls, chuva) {
   $("#fPicoT").textContent = `pico em 48 h · ${new Date(pico.t).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" })}`;
   $("#fMin").textContent = `${fmt(minimo.v / 100, 2)} m`;
   const d3 = variacao(ls, 3);
-  $("#fD3").textContent = d3 == null ? "—" : `${d3 * 3 > 0 ? "+" : ""}${fmt(d3 * 3, 0)} cm`;
+  $("#fD3").textContent = d3 == null ? "—" : (v => `${v > 0 ? "+" : ""}${fmt(v, 0)} cm`)(Math.round(d3 * 3) || 0);   // || 0: sem "-0 cm"
   const at = e.cotas_cm?.atencao;
   $("#fAcima").parentElement.hidden = at == null;
   if (at != null) {
@@ -506,7 +509,7 @@ function desenharAcima(dados) {
     // régua parada: não mostra o valor antigo (igual ao painel e ao card)
     return `<div class="est" style="--cor:${atras ? tok("--tinta-3") : st.chave === "normal" ? tok("--bom") : tok(st.cor)}">
       <div class="n">${curto(c)}</div><b>${atras ? "—" : fmt(u.v / 100, 2) + " m"}</b>
-      <div class="d ${atras ? "" : cls}">${dtxt}</div><div class="t">${atras ? "" : sit}${h ? `${atras ? "" : " · "}~${h} h até a cidade` : ""}</div></div>`;
+      <div class="d ${atras ? "" : cls}">${dtxt}</div><div class="t">${atras ? "" : sit}${h ? `${atras ? "" : " · "}~${h} h` : ""}</div></div>`;
   }).join("");
 }
 
@@ -524,7 +527,7 @@ async function atualizarChuva(tentativa = 0) {
     const c = await chuvaPrevista();
     const mm = v => `${fmt(v, v < 10 ? 1 : 0)}<small> mm</small>`;
     if (c.lugares) c.lugares.forEach((l, k) => $(`#cPrev${k + 1}`).innerHTML =
-      `<b>${mm(l.p24)}</b><span>prevista em ${l.nome}, próximas 24 h</span><span class="depois">e mais <b>${fmt(l.p48, l.p48 < 10 ? 1 : 0)} mm</b> de 24 a 48 h</span>`);
+      `<b>${mm(l.p24)}</b><span>prevista em ${l.nome}, <i class="nq">próximas 24 h</i></span><span class="depois">e mais <b>${fmt(l.p48, l.p48 < 10 ? 1 : 0)} mm</b> de 24 a 48 h</span>`);
     else {
       $("#cPrev1").innerHTML = `<b>${mm(c.p24)}</b><span>prevista na bacia, próximas 24 h</span>`;
       $("#cPrev2").innerHTML = `<b>${mm(c.p48)}</b><span>prevista na bacia, 24 a 48 h</span>`;
@@ -608,7 +611,7 @@ let redim; addEventListener("resize", () => { clearTimeout(redim); redim = setTi
   document.title = `${config.rio} · TV`;
   $("#tRio").textContent = config.rio; $("#tCidade").textContent = `· ${config.cidade}`;
   $("#tBacia").textContent = `Bacia do ${config.rio.replace(/^Rio /, "")}`;
-  $("#tRegua").textContent = `Nível · ${e.nome}`;
+  $("#tRegua").textContent = `Nível · ${e.nome.replace(`${config.cidade} — `, "")}`;   // a cidade já está no topo
   $("#tMed").textContent = `medida em ${curto(P)}, últimas 24 h`;
   await atualizar();
   setInterval(atualizar, 5 * 60e3);
