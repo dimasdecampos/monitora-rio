@@ -846,7 +846,8 @@ function desproj(x, y){ // tela → (u, v)
   return [(xr * c + yr * s) / AX + .5, -xr * s + yr * c + .5];
 }
 let MARG = null;   // visão simplificada: espaço reservado para as fileiras de cards
-const centroTela = () => MARG ? [MARG.left != null ? (MARG.left + livreW - MARG.right) / 2 : livreW / 2, (MARG.top + H - MARG.bot) / 2] : [livreW / 2, H / 2 + (horizontal ? 10 : 0)];
+var subirY = 0;    // TV deitada: quanto o rio e os cards sobem para ficar centrados entre o topo e a legenda (calculado em desenharCartoes)
+const centroTela = () => MARG ? [MARG.left != null ? (MARG.left + livreW - MARG.right) / 2 : livreW / 2, (MARG.top + H - MARG.bot) / 2 - subirY] : [livreW / 2, H / 2 + (horizontal ? 10 : 0)];
 function aplicarCamera(){
   if (SIMPLES){ Z = 1; camX = cam0[0]; camY = cam0[1]; }   // visão simplificada: fixa, sem zoom nem arrasto
   Z = clamp(Z, 1, 18);
@@ -1182,6 +1183,17 @@ function faixaRio(R, esc){ // rio e represa numa forma só: o rio engrossa e, ao
     const w = LARG_RIO[R.id] * esc * (.1 + .9 * cresce) * (.78 + .22 * Math.min(lev, 1.4));
     g.push({x: p[0], y: p[1], w, s, lev});
   }
+  // o Paraibuna deságua na represa: se a ponta parou antes da água (represa mais baixa em telas mais baixas), segue até entrar nela
+  const ult = g.at(-1);
+  if (R.id === 'paraibuna' && LAGO && ult && g.length > 3 && !LAGO.dentro(ult.x, ult.y, -8 * esc)){
+    const ant = g[Math.max(0, g.length - 8)], dl = Math.hypot(ult.x - ant.x, ult.y - ant.y) || 1, dx = (ult.x - ant.x) / dl, dy = (ult.y - ant.y) / dl;
+    let alvo = null, d = 0;   // seguindo na mesma direção, até onde ele entra na água?
+    for (; d < 260 * esc; d += 3 * esc) if (LAGO.dentro(ult.x + dx * d, ult.y + dy * d, -14 * esc)){ alvo = [ult.x + dx * d, ult.y + dy * d]; break; }
+    const ctl = alvo ? null : (() => { alvo = LAGO.entrada(ult.x, ult.y); const k = Math.hypot(alvo[0] - ult.x, alvo[1] - ult.y) * .5; return [ult.x + dx * k, ult.y + dy * k]; })();   // senão, curva suave até a água
+    const n = Math.max(3, Math.ceil(Math.hypot(alvo[0] - ult.x, alvo[1] - ult.y) / (5 * esc)));
+    for (let i = 1; i <= n; i++){ const f = i / n, x = ctl ? (1 - f) ** 2 * ult.x + 2 * (1 - f) * f * ctl[0] + f * f * alvo[0] : lerp(ult.x, alvo[0], f),
+      y = ctl ? (1 - f) ** 2 * ult.y + 2 * (1 - f) * f * ctl[1] + f * f * alvo[1] : lerp(ult.y, alvo[1], f); g.push({...ult, x, y}); }
+  }
   const segs = [g];
   alisar(segs, esc, 30, 3);
   return FAIXAS[R.id] = segs.filter(g => g.length > 1);
@@ -1268,7 +1280,7 @@ function formaLago(esc){ // represa: braço d'água que recebe o Paraitinga e o 
   const along = RETRATO ? H : W, alcance = RETRATO ? H - BASEM - 50 * esc : Math.min(W, livreW);   // em pé: o lago já está aberto acima da legenda
   const x0 = M[0] - 30 * esc, xr = along + 80 * esc, yEnd = F[1] + 10 * esc;
   const cy = x => M[1] + (yEnd - M[1]) * clamp((x - x0) / (xr - x0), 0, 1);
-  const hm = RETRATO ? Math.min(60 * esc, (livreW - MARG.left - MARG.right) / 2.4) : Math.min(105 * esc, (H - 150 * esc - yEnd) / .8);   // não invade os cards
+  const hm = RETRATO ? Math.min(60 * esc, (livreW - MARG.left - MARG.right) / 2.4) : Math.min(105 * esc, (H - 150 * esc - subirY - yEnd) / .8);   // não invade os cards
   const meia = x => { const u = clamp((x - x0) / (alcance - x0), 0, 1); return 13 * esc + hm * smooth(0, 1, u) ** .7; };
   const ond = x => clamp((x - x0) / (120 * esc), 0, 1);   // sem ondulação na boca
   const topo = (x, ex = 0) => cy(x) - meia(x) * (1 + .18 * ond(x)) - ond(x) * (5 * esc * Math.sin(x / (38 * esc) + 1) + 3 * esc * Math.sin(x / (15 * esc))) - ex;
@@ -1287,7 +1299,11 @@ function formaLago(esc){ // represa: braço d'água que recebe o Paraitinga e o 
     const Q = new Path2D(); Q.addPath(P, new DOMMatrix([0, 1, -1, 0, 0, 0])); return Q;
   };
   const xc = x0 + (alcance - x0) * (RETRATO ? .92 : .58), c = para(xc, (topo(xc) + fundo(xc)) / 2), A = (alcance - x0) * .5, B = meia(xc);
-  return LAGO = {path, c, a: RETRATO ? B : A, b: RETRATO ? A : B, dentro};
+  const entrada = (X, Y) => {   // ponto já dentro da água mais perto de (X, Y), na mesma altura do rio: onde um afluente que parou fora se emenda
+    const [x] = fr(X, Y), xx = Math.max(x, x0 + 40 * esc), y = fr(X, Y)[1], t = topo(xx), f = fundo(xx);
+    return para(xx, clamp(y, t + 14 * esc, Math.max(t + 14 * esc, f - 14 * esc)));
+  };
+  return LAGO = {path, c, a: RETRATO ? B : A, b: RETRATO ? A : B, dentro, entrada};
 }
 let LAGO = null;
 function desenharRios(esc){
@@ -1359,7 +1375,7 @@ function desenharCartoes(esc, ocupados){
     const big = !!e.cidade, w = (big ? (RETRATO ? 150 : 196) : 142) * esc, h = (big ? 86 : 70) * esc;
     return {e, p, n, st, cor, tend, big, w, h, lado: LADO[e.cod] || 1};
   });
-  const topo = EMBED ? 12 : RETRATO ? 56 : 92, base_ = RETRATO ? H - BASEM : H - 46 * esc;
+  const topo = EMBED ? 12 : RETRATO ? 56 : 92, base_ = RETRATO ? H - BASEM : H - 46 * esc - subirY;
   for (const lado of [-1, 1]){
     const fila = itens.filter(i => i.lado === lado).sort((a, b) => RETRATO ? a.p[1] - b.p[1] : a.p[0] - b.p[0]);
     if (RETRATO){   // em pé: duas colunas nas bordas (rio de cima para baixo), cada card na altura do seu pino
@@ -1377,6 +1393,21 @@ function desenharCartoes(esc, ocupados){
     for (let i = 0; i < fila.length; i++) xs[i] = Math.max(xs[i], 12 + fila[i].w / 2, i ? xs[i - 1] + (fila[i - 1].w + fila[i].w) / 2 + 12 : -1e9);
     for (let i = fila.length - 1; i >= 0; i--) xs[i] = Math.min(xs[i], xmax - fila[i].w / 2, i < fila.length - 1 ? xs[i + 1] - (fila[i + 1].w + fila[i].w) / 2 - 12 : 1e9);
     fila.forEach((it, i) => { it.r = [xs[i] - it.w / 2, lado < 0 ? topo : base_ - it.h, it.w, it.h]; });
+  }
+  if (EMBED && !RETRATO){   // TV: fileira de cima à mesma distância do rio que a de baixo; rio e cards centrados entre o topo e a legenda (que fica colada embaixo)
+    const cima = itens.filter(i => i.lado < 0), baixo = itens.filter(i => i.lado > 0);
+    const folga = Math.min(...baixo.map(i => i.r[1] - i.p[1]));   // do pino mais perto até o card, embaixo
+    const yCima = Math.max(12, Math.min(...cima.map(i => i.p[1] - i.h)) - folga);
+    cima.forEach(i => { i.r[1] = yCima; });
+    for (const fila of [cima, baixo]){   // espaço igual entre os cards de cada fileira (as pontas ficam onde estavam)
+      fila.sort((a, b) => a.r[0] - b.r[0]);
+      if (fila.length < 3) continue;
+      const ini = fila[0].r[0], fim = fila.at(-1).r[0] + fila.at(-1).w, vao = (fim - ini - fila.reduce((a, i) => a + i.w, 0)) / (fila.length - 1);
+      if (vao < 12) continue;
+      let x = ini; for (const i of fila){ i.r[0] = x; x += i.w + vao; }
+    }
+    const sobra = (yCima - (16 * esc - 8 + subirY)) / 2;   // espaço em cima menos espaço entre os cards de baixo e a legenda, dividido entre os dois
+    if (Math.abs(sobra) > 1){ subirY = Math.max(0, subirY + sobra); aplicarCamera(); cacheRios = null; }   // vale no próximo quadro
   }
   // linhas do pino até o card
   ctx.save(); ctx.strokeStyle = TH.linha; ctx.lineWidth = 1.5;

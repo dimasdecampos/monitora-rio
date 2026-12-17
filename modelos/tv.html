@@ -118,7 +118,8 @@
   #fBacia { width: calc(100% + 4.8vmin); height: 100%; min-height: 0; margin: 0 -2.4vmin; border: 0; }
   #tBacia, body.mapa .rio, body.mapa #tCidade, body.mapa .corpo, body.mapa .rodape { display: none; }
   body.mapa #tBacia { display: inline; color: var(--tinta); font-weight: 700; }
-  body.mapa .tela { height: 100vh; height: 100dvh; padding-bottom: 0; }
+  body.mapa .tela { height: 100vh; height: 100dvh; padding-bottom: 0; grid-template-rows: auto 1fr; }   /* sem a linha do rodapé (escondido): sobrava uma faixa no fim */
+  #fBacia { display: block; }
   .rodape { display: flex; gap: 2vmin; font-size: 2vmin; color: var(--tinta-2); }
   .rodape b { color: var(--tinta); }
   .rodape .dir { margin-left: auto; }
@@ -165,6 +166,7 @@
 </style>
 </head>
 <body>
+<script>if (location.hash === "#bacia") document.body.classList.add("mapa");   // abrindo no mapa: a tela de nível nem aparece</script>
 <div class="tela">
   <header class="topo">
     <h1><span id="tRio" class="rio">Carregando…</span> <span id="tCidade"></span><span id="tBacia">Bacia</span></h1>
@@ -591,7 +593,9 @@ let redim; addEventListener("resize", () => { clearTimeout(redim); redim = setTi
   document.documentElement.dataset.theme = new URLSearchParams(location.search).get("tema") || ler("tema", "dark");
   relogio(); setInterval(relogio, 10e3); acordar(); manterAcesa();
   // atalho para o mapa da bacia: só aparece nas bacias que têm essa página (a do Paraibuna não tem)
-  fetch("bacia/index.html", { method: "HEAD" }).then(r => { if (r.ok) { $("#aBacia").hidden = false; if (location.hash === "#bacia") abrirBacia(); } }).catch(() => {});
+  // com #bacia o mapa abre já (sem esperar a conferência), senão a tela de nível aparece antes por um instante
+  if (location.hash === "#bacia") abrirBacia();
+  fetch("bacia/index.html", { method: "HEAD" }).then(r => { if (r.ok) $("#aBacia").hidden = false; else if (location.hash === "#bacia") fecharBacia(); }).catch(() => {});
   config = await fetch("config.json").then(r => r.json());
   COTAS.forEach(n => n.nome = config.faixas?.nomes?.[n.chave] || n.nome);   // nomes das cotas: config.faixas.nomes
   for (const r of config.rios) for (const e of r.estacoes) estacoes[e.codigo] = e;
