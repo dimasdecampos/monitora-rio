@@ -31,6 +31,7 @@ canvas#cv{display:block;width:100%;height:100%}
   text-decoration:none;padding:8px 14px;border-radius:999px;box-shadow:0 2px 8px #0003}
 .voltar-painel:hover{background:#eef2f3}
 .simples .dica-zoom,.simples .zoom{display:none}
+@media (max-width:900px){.simples .selo{display:none}}
 .tv .zoom,.tv .voltar-painel,.tv .visoes,.tv .painel-btn,.tv .selo{display:none}
 .visoes{position:absolute;z-index:3;left:166px;top:14px;display:flex;background:#fff;border-radius:999px;box-shadow:0 2px 8px #0003;padding:3px}
 .visoes button{border:0;background:none;color:var(--tinta);font:650 13px/1 system-ui,sans-serif;padding:7px 12px;border-radius:999px;cursor:pointer}
@@ -789,6 +790,8 @@ function vila(u0, v0, n, sem){ // cidadezinha: alguns quadradinhos e a igreja
 
 /* ---------- vista: gira para o rio correr no sentido mais comprido da tela; zoom e arrasto ---------- */
 let FS = 1;   // escala dos textos (menor no celular)
+let RETRATO = false;   // simplificado em tela em pé: rio de cima para baixo, cards em duas colunas nas bordas, tudo na vertical de leitura
+const BASEM = 134;      // retrato: faixa de baixo reservada para a legenda e os botões
 let W = 0, H = 0, DPR = 1, S = 1, cx = 0, cy = 0, ROT = 0, livreW = 0, horizontal = true;
 let S0 = 1, Z = 1, camX = 0, camY = 0, cam0 = [0, 0], caixa = [0, 0, 0, 0];
 function proj(u, v){
@@ -800,7 +803,7 @@ function desproj(x, y){ // tela → (u, v)
   return [(xr * c + yr * s) / AX + .5, -xr * s + yr * c + .5];
 }
 let MARG = null;   // visão simplificada: espaço reservado para as fileiras de cards
-const centroTela = () => MARG ? [livreW / 2, (MARG.top + H - MARG.bot) / 2] : [livreW / 2, H / 2 + (horizontal ? 10 : 0)];
+const centroTela = () => MARG ? [MARG.left != null ? (MARG.left + livreW - MARG.right) / 2 : livreW / 2, (MARG.top + H - MARG.bot) / 2] : [livreW / 2, H / 2 + (horizontal ? 10 : 0)];
 function aplicarCamera(){
   if (SIMPLES){ Z = 1; camX = cam0[0]; camY = cam0[1]; }   // visão simplificada: fixa, sem zoom nem arrasto
   Z = clamp(Z, 1, 18);
@@ -828,7 +831,7 @@ function prepararVista(){
   livreW = W - (painelAberto() ? $('.painel').offsetWidth + 16 : 0);
   const a = RIO.main.pts[0], b = CONFL;
   const ang = Math.atan2(b[1] - a[1], (b[0] - a[0]) * AX);
-  horizontal = livreW / H >= 1.05;
+  horizontal = livreW / H >= 1.05; RETRATO = SIMPLES && !horizontal;
   const novo = horizontal ? -ang : -Math.PI / 2 - ang;      // horizontal: nascente à esquerda; vertical: nascente em cima
   const mudou = Math.abs(novo - ROT) > 1e-6 || !S0Pronto; ROT = novo;
   const c = Math.cos(ROT), s = Math.sin(ROT);
@@ -840,7 +843,9 @@ function prepararVista(){
   }
   let mx = horizontal ? 70 : 40, my = horizontal ? 80 : 70;
   MARG = null;
-  if (modoInfo()){ const e = escInfo(); MARG = {top: 92 + 86 * e + 26, bot: 46 * e + 86 * e + 30}; mx = 50; my = (MARG.top + MARG.bot) / 2; }
+  if (modoInfo()){ const e = escInfo();
+    if (RETRATO){ MARG = {top: 56, bot: BASEM, left: 16 + 150 * e, right: 16 + 142 * e}; mx = (MARG.left + MARG.right) / 2; my = (MARG.top + MARG.bot) / 2; }
+    else { MARG = {top: 92 + 86 * e + 26, bot: 46 * e + 86 * e + 30}; mx = 50; my = (MARG.top + MARG.bot) / 2; } }
   S0 = Math.min((livreW - 2 * mx) / (x1 - x0), (H - 2 * my) / (y1 - y0));
   cam0 = [(x0 + x1) / 2, (y0 + y1) / 2]; caixa = [x0, x1, y0, y1];
   if (mudou){ S0Pronto = true; detalhe = detalheNovo = null; zoomInicial(); } else aplicarCamera();
@@ -1113,8 +1118,8 @@ function desenharRosa(){
 }
 
 /* ---------- visão simplificada: infográfico (rios em faixa que engrossam, nomes dentro do rio, cards em fileiras) ---------- */
-const modoInfo = () => SIMPLES && horizontal && W >= 640;
-const escInfo = () => clamp(Math.min(livreW / 1250, H / 620), .62, 1.6) * FS;
+const modoInfo = () => SIMPLES && (RETRATO || (horizontal && W >= 640));
+const escInfo = () => RETRATO ? clamp(livreW / 480, .62, 1.05) : clamp(Math.min(livreW / 1250, H / 620), .62, 1.6) * FS;
 const LARG_RIO = {main: 30, paraibuna: 24, chapeu: 20, jacui: 19};
 const NOME_S = {jacui: .6, chapeu: .48, paraibuna: .8};
 const LADO = {sp818: 1, sp820: -1, sp35402: 1, sp662: 1, sp35388: 1, sp664: 1, '58040000': 1, sp35413: -1, sp489: -1};   // -1 fileira de cima, 1 de baixo
@@ -1212,16 +1217,18 @@ function nomeNoRio(g, sAlvo, txt){
 }
 const FUNDO_ST = [['#2e9e5b', '#1f7a44'], ['#d9a400', '#b07f00'], ['#ee8300', '#c45f00'], ['#df4a28', '#b3301a'], ['#d0202e', '#9b1c4a']];   // fundo do card principal: paleta oficial do site (a mesma de --normal … --transb)
 const TXT_ST = ['#23804a', '#9a7200', '#c46a00', '#c23a1c', '#9b1c4a'];   // mesma paleta, um tom mais escuro para ler sobre branco
-function formaLago(esc){ // represa: braço d'água deitado que recebe o Paraitinga e o Paraibuna e se abre até a borda da tela
-  const sm = sLago(RIO.main), M = proj(...pontoNoRio(RIO.main, Math.max(0, sm - .005))), F = proj(...pontoNoRio(RIO.main, 1));
-  const x0 = M[0] - 30 * esc, xr = W + 80 * esc, yEnd = F[1] + 10 * esc;
+function formaLago(esc){ // represa: braço d'água que recebe o Paraitinga e o Paraibuna e se abre até a borda da tela (deitado; em pé, para baixo)
+  const fr = RETRATO ? (X, Y) => [Y, -X] : (X, Y) => [X, Y], para = RETRATO ? (x, y) => [-y, x] : (x, y) => [x, y];   // tela ↔ quadro local (x = rio abaixo)
+  const sm = sLago(RIO.main), M = fr(...proj(...pontoNoRio(RIO.main, Math.max(0, sm - .005)))), F = fr(...proj(...pontoNoRio(RIO.main, 1)));
+  const along = RETRATO ? H : W, alcance = RETRATO ? H - BASEM - 50 * esc : Math.min(W, livreW);   // em pé: o lago já está aberto acima da legenda
+  const x0 = M[0] - 30 * esc, xr = along + 80 * esc, yEnd = F[1] + 10 * esc;
   const cy = x => M[1] + (yEnd - M[1]) * clamp((x - x0) / (xr - x0), 0, 1);
-  const hm = Math.min(105 * esc, (H - 150 * esc - yEnd) / .8);   // não desce até os cards de baixo
-  const meia = x => { const u = clamp((x - x0) / (Math.min(W, livreW) - x0), 0, 1); return 13 * esc + hm * smooth(0, 1, u) ** .7; };
+  const hm = RETRATO ? Math.min(60 * esc, (livreW - MARG.left - MARG.right) / 2.4) : Math.min(105 * esc, (H - 150 * esc - yEnd) / .8);   // não invade os cards
+  const meia = x => { const u = clamp((x - x0) / (alcance - x0), 0, 1); return 13 * esc + hm * smooth(0, 1, u) ** .7; };
   const ond = x => clamp((x - x0) / (120 * esc), 0, 1);   // sem ondulação na boca
   const topo = (x, ex = 0) => cy(x) - meia(x) * (1 + .18 * ond(x)) - ond(x) * (5 * esc * Math.sin(x / (38 * esc) + 1) + 3 * esc * Math.sin(x / (15 * esc))) - ex;
   const fundo = (x, ex = 0) => cy(x) + meia(x) * (1 - .18 * ond(x)) + ond(x) * (4 * esc * Math.sin(x / (31 * esc) + 2.4) + 2.5 * esc * Math.sin(x / (13 * esc) + .5)) + ex;
-  const dentro = (x, y, ex = 0) => x > x0 - ex && y > topo(x, ex) && y < fundo(x, ex);
+  const dentro = (X, Y, ex = 0) => { const [x, y] = fr(X, Y); return x > x0 - ex && y > topo(x, ex) && y < fundo(x, ex); };
   const path = extra => {
     const P = new Path2D(), N = 90, xa = x0 - extra;
     const xs = Array.from({length: N + 1}, (_, i) => xa + (xr - xa) * (i / N) ** 1.4);   // mais pontos perto da boca
@@ -1230,10 +1237,12 @@ function formaLago(esc){ // represa: braço d'água deitado que recebe o Paraiti
     for (const x of xs.slice(1)) P.lineTo(x, topo(x, extra));
     for (const x of xs.slice(1).reverse()) P.lineTo(x, fundo(x, extra));
     P.lineTo(xa, fundo(xa, extra)); P.arc(xa, ym, r0, Math.PI / 2, -Math.PI / 2);   // boca arredondada, emendada no rio
-    P.closePath(); return P;
+    P.closePath();
+    if (!RETRATO) return P;
+    const Q = new Path2D(); Q.addPath(P, new DOMMatrix([0, 1, -1, 0, 0, 0])); return Q;
   };
-  const xc = x0 + (Math.min(W, livreW) - x0) * .58, c = [xc, (topo(xc) + fundo(xc)) / 2];
-  return LAGO = {path, c, a: (Math.min(W, livreW) - x0) * .5, b: meia(xc), dentro};
+  const xc = x0 + (alcance - x0) * (RETRATO ? .92 : .58), c = para(xc, (topo(xc) + fundo(xc)) / 2), A = (alcance - x0) * .5, B = meia(xc);
+  return LAGO = {path, c, a: RETRATO ? B : A, b: RETRATO ? A : B, dentro};
 }
 let LAGO = null;
 function desenharRios(esc){
@@ -1283,9 +1292,11 @@ function desenharCidade(esc, ocupados){
   ctx.fillStyle = '#7d3a24'; ctx.beginPath(); ctx.moveTo(p[0] - 5 * esc, y0 - 20 * esc); ctx.lineTo(p[0], y0 - 28 * esc); ctx.lineTo(p[0] + 5 * esc, y0 - 20 * esc); ctx.fill();
   ctx.restore();
   ctx.save(); ctx.font = `800 ${15 * esc}px system-ui,Segoe UI,sans-serif`;
-  const tw = ctx.measureText('São Luiz do Paraitinga').width + 22 * esc, ph = 26 * esc, py = p[1] + 64 * esc;
-  ctx.fillStyle = '#1d2b33'; ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 6; ctx.beginPath(); ctx.roundRect(p[0] - tw / 2, py - ph / 2, tw, ph, ph / 2); ctx.fill();
-  ctx.shadowColor = 'transparent'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('São Luiz do Paraitinga', p[0], py + 1);
+  const linhas = RETRATO ? ['S.L. do Paraitinga'] : ['São Luiz do Paraitinga'], lh = 17 * esc;   // em pé, o nome vai abreviado
+  const tw = Math.max(...linhas.map(l => ctx.measureText(l).width)) + 22 * esc, ph = (linhas.length > 1 ? 12 + lh * linhas.length : 26 * esc), py = p[1] + 64 * esc;
+  ctx.fillStyle = '#1d2b33'; ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 6; ctx.beginPath(); ctx.roundRect(p[0] - tw / 2, py - ph / 2, tw, ph, Math.min(ph / 2, 14)); ctx.fill();
+  ctx.shadowColor = 'transparent'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  linhas.forEach((l, k) => ctx.fillText(l, p[0], py + 1 + (k - (linhas.length - 1) / 2) * lh));
   ctx.restore(); ocupados.push([p[0] - tw / 2, py - ph / 2, tw, ph]);
 }
 function desenharCartoes(esc, ocupados){
@@ -1294,12 +1305,20 @@ function desenharCartoes(esc, ocupados){
     const p = noFaixa(e.R, e.sPino ?? e.s), n = leituraM(e, t), n1 = leituraM(e, Math.max(0, t - 2)), d = n != null && n1 != null ? n - n1 : 0;
     const st = n == null ? -1 : statusDe(n, e.cotas), cor = n == null ? '#8a979e' : d > .02 ? '#d8402b' : d < -.02 ? '#2e9e5b' : '#3d7fb5';   // mesma regra do mapa detalhado: subindo vermelho, baixando verde, estável azul
     const tend = n == null ? '' : d > .02 ? '↑ subindo' : d < -.02 ? '↓ baixando' : '→ estável';
-    const big = !!e.cidade, w = (big ? 196 : 142) * esc, h = (big ? 86 : 70) * esc;
+    const big = !!e.cidade, w = (big ? (RETRATO ? 150 : 196) : 142) * esc, h = (big ? 86 : 70) * esc;
     return {e, p, n, st, cor, tend, big, w, h, lado: LADO[e.cod] || 1};
   });
-  const topo = 92, base_ = H - 46 * esc;
+  const topo = RETRATO ? 56 : 92, base_ = RETRATO ? H - BASEM : H - 46 * esc;
   for (const lado of [-1, 1]){
-    const fila = itens.filter(i => i.lado === lado).sort((a, b) => a.p[0] - b.p[0]);
+    const fila = itens.filter(i => i.lado === lado).sort((a, b) => RETRATO ? a.p[1] - b.p[1] : a.p[0] - b.p[0]);
+    if (RETRATO){   // em pé: duas colunas nas bordas (rio de cima para baixo), cada card na altura do seu pino
+      const ys = fila.map(i => i.p[1] - i.h / 2), gap = 7 * esc;
+      for (let i = 0; i < fila.length; i++) ys[i] = Math.max(ys[i], i ? ys[i - 1] + fila[i - 1].h + gap : topo);
+      for (let i = fila.length - 1; i >= 0; i--) ys[i] = Math.min(ys[i], (i < fila.length - 1 ? ys[i + 1] - gap : base_) - fila[i].h);
+      for (let i = 0; i < fila.length; i++) ys[i] = Math.max(ys[i], i ? ys[i - 1] + fila[i - 1].h + gap : topo);
+      fila.forEach((it, i) => { const x = lado > 0 ? 8 : livreW - 8 - it.w; it.r = [x, ys[i], it.w, it.h]; it.ex = lado > 0 ? x + it.w : x; it.ey = ys[i] + it.h / 2; });
+      continue;
+    }
     const xmax = livreW - (lado > 0 ? 78 : 12), xs = fila.map(i => i.p[0]);
     fila.forEach((it, i) => { if (i) xs[i] = Math.max(xs[i], xs[i - 1] + (fila[i - 1].w + it.w) / 2 + 12); });
     const desl = fila.reduce((a, it, i) => a + xs[i] - it.p[0], 0) / (fila.length || 1);
@@ -1311,7 +1330,7 @@ function desenharCartoes(esc, ocupados){
   // linhas do pino até o card
   ctx.save(); ctx.strokeStyle = 'rgba(29,43,51,.5)'; ctx.lineWidth = 1.5;
   for (const it of itens){
-    const [x, y, w, h] = it.r, ex = clamp(it.p[0], x + 14, x + w - 14), ey = it.lado < 0 ? y + h : y;
+    const [x, y, w, h] = it.r, ex = it.ex ?? clamp(it.p[0], x + 14, x + w - 14), ey = it.ey ?? (it.lado < 0 ? y + h : y);
     ctx.beginPath(); ctx.moveTo(it.p[0], it.p[1]); ctx.lineTo(ex, ey); ctx.stroke();
   }
   ctx.restore();
@@ -1326,8 +1345,9 @@ function desenharCartoes(esc, ocupados){
     ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); ctx.restore();
     if (!cheio){ ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.clip(); ctx.fillStyle = corFaixa; ctx.fillRect(x, y, 7 * esc, h); ctx.restore(); }
     const px = x + (cheio ? 14 : 16) * esc; ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.fillStyle = cheio ? 'rgba(255,255,255,.9)' : '#4b5d66';
-    ctx.font = `650 ${(it.big ? 13 : 12) * esc}px system-ui,Segoe UI,sans-serif`;
-    ctx.fillText(it.big ? 'Passarela · centro da cidade' : it.e.curto, px, y + 18 * esc);
+    const tit = it.big ? (RETRATO ? 'Passarela · cidade' : 'Passarela · centro da cidade') : it.e.curto; let tf = (it.big ? 13 : 12) * esc;
+    ctx.font = `650 ${tf}px system-ui,Segoe UI,sans-serif`; const tw0 = ctx.measureText(tit).width; if (tw0 > w - 22 * esc){ tf *= (w - 22 * esc) / tw0; ctx.font = `650 ${tf}px system-ui,Segoe UI,sans-serif`; }
+    ctx.fillText(tit, px, y + 18 * esc);
     ctx.fillStyle = cheio ? '#fff' : '#1d2b33'; ctx.font = `800 ${(it.big ? 32 : 23) * esc}px system-ui,Segoe UI,sans-serif`;
     const num = it.n == null ? (carregando ? '…' : '—') : fmt(it.n); ctx.fillText(num, px, y + (it.big ? 52 : 43) * esc);
     if (it.n != null){ const nw = ctx.measureText(num).width; ctx.font = `700 ${(it.big ? 16 : 13) * esc}px system-ui,sans-serif`; ctx.fillText(' m', px + nw, y + (it.big ? 52 : 43) * esc); }
@@ -1381,16 +1401,22 @@ function desenharChuvaSimples(esc){ // no ponto real de cada pluviômetro (os da
   });
 }
 function desenharLegenda(esc, ocupados){
-  const itens = [{cor: '#d8402b', txt: '↑ subindo'}, {cor: '#3d7fb5', txt: '→ estável'}, {cor: '#2e9e5b', txt: '↓ baixando'}, {txt: '(2 h)', fim: true},
-    ...STATUS.map(q => ({cor: q.cor, txt: q.nome, quad: true, sep: q === STATUS[0]})), {nuvem: true, txt: 'chuva na última hora', sep: true}];
-  ctx.save(); let f = 12.5 * esc; const disp = livreW - 78 - 20;
-  const medir = () => { ctx.font = `600 ${f}px system-ui,Segoe UI,sans-serif`; return itens.map(i => ctx.measureText(i.txt).width + (i.cor || i.nuvem ? 18 * f / 12.5 : 0) + (i.sep ? 22 : 0) + 12 * f / 12.5); };
-  let larg = medir(), tot = larg.reduce((a, b) => a + b, 0) + 20 * esc; if (tot > disp){ f *= disp / tot; larg = medir(); tot = larg.reduce((a, b) => a + b, 0) + 20 * esc; }
-  const h = 30 * esc, x0 = clamp((livreW - 78) / 2 - tot / 2, 10, Math.max(10, livreW - 78 - tot)), y0 = H - h - 8, u = f / 12.5;
+  const tend = [{cor: '#d8402b', txt: '↑ subindo'}, {cor: '#3d7fb5', txt: '→ estável'}, {cor: '#2e9e5b', txt: '↓ baixando'}, {txt: '(2 h)'}];
+  const stat = STATUS.map(q => ({cor: q.cor, txt: q.nome, quad: true})), chuva = {nuvem: true, txt: 'chuva na última hora'};
+  if (!RETRATO){ pilulaLegenda([...tend, ...stat.map((q, k) => k ? q : {...q, sep: true}), {...chuva, sep: true}], H - 30 * esc - 8, esc, ocupados, (livreW - 78) / 2, livreW - 98); return; }
+  const h = 26, larg = livreW - 16;   // em pé: duas pílulas empilhadas acima dos botões
+  pilulaLegenda([...tend, {...chuva, sep: true}], H - 98 - h, 1, ocupados, livreW / 2, larg, 11);
+  pilulaLegenda(stat, H - 98 + 4, 1, ocupados, livreW / 2, larg, 11);
+}
+function pilulaLegenda(itens, y0, esc, ocupados, cxm, disp, fbase = 12.5){
+  ctx.save(); let f = fbase * esc;
+  const medir = () => { ctx.font = `600 ${f}px system-ui,Segoe UI,sans-serif`; return itens.map(i => ctx.measureText(i.txt).width + (i.cor || i.nuvem ? 18 * f / 12.5 : 0) + (i.sep ? 22 * f / 12.5 : 0) + 12 * f / 12.5); };
+  let larg = medir(), tot = larg.reduce((a, b) => a + b, 0) + 20 * esc; if (tot > disp){ f = Math.max(6, f * disp / tot); larg = medir(); tot = larg.reduce((a, b) => a + b, 0) + 20 * esc; }
+  const h = (RETRATO ? 26 : 30 * esc), x0 = clamp(cxm - tot / 2, 8, Math.max(8, livreW - 8 - tot)), u = f / 12.5;
   ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.shadowColor = 'rgba(0,0,0,.12)'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.roundRect(x0, y0, tot, h, h / 2); ctx.fill(); ctx.shadowColor = 'transparent';
-  let x = x0 + 14 * esc; ctx.textBaseline = 'middle';
-  itens.forEach((i, k) => {
-    if (i.sep){ ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(x - 4 * u, y0 + 7 * esc, 1, h - 14 * esc); x += 14 * u; }
+  let x = x0 + 12 * esc + 2; ctx.textBaseline = 'middle';
+  itens.forEach(i => {
+    if (i.sep){ ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(x - 4 * u, y0 + 7, 1, h - 14); x += 14 * u; }
     if (i.cor){ ctx.fillStyle = i.cor; ctx.beginPath(); if (i.quad) ctx.roundRect(x, y0 + h / 2 - 5 * u, 10 * u, 10 * u, 2.5 * u); else ctx.arc(x + 6 * u, y0 + h / 2, 6 * u, 0, Math.PI * 2); ctx.fill(); x += 18 * u; }
     if (i.nuvem){ manchaChuva(x + 7 * u, y0 + h / 2, 11 * u, 1, 3); x += 18 * u; }
     ctx.fillStyle = '#33424b'; ctx.fillText(i.txt, x, y0 + h / 2); x += ctx.measureText(i.txt).width + 12 * u;
@@ -1414,18 +1440,20 @@ function desenharSimples(){
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const esc = escInfo();
   if (modoInfo()) desenharChuvaSimples(esc);   // atrás dos rios
-  const ocupados = [[0, 0, Math.min(540, livreW), 90], [livreW - 130, 0, 130, 60], [livreW - 66, H - 176, 66, 176]];
+  const ocupados = RETRATO ? [[livreW - 130, 0, 130, 56]] : [[0, 0, Math.min(540, livreW), 90], [livreW - 130, 0, 130, 60], [livreW - 66, H - 176, 66, 176]];
   desenharRios(esc);
-  if (!modoInfo()){ desenharRotulos(ocupados, true); desenharChuva(ocupados); return; }   // celular em pé: cards ao lado dos pinos
+  if (!modoInfo()){ desenharRotulos(ocupados, true); desenharChuva(ocupados); return; }
   desenharTitulo(esc, ocupados);
   for (const L of LUGARES){
     if (L.lago) L.uv = centroLago();
     const p = proj(L.uv[0], L.uv[1]);
     if (p[0] < 30 || p[0] > livreW - 30 || p[1] < 20 || p[1] > H - 10) continue;
+    if (RETRATO && (p[0] < MARG.left + 8 || p[0] > livreW - MARG.right - 8 || p[1] > H - MARG.bot)) continue;   // sob as colunas de cards
     if (L.lago) continue;   // o nome vai dentro do lago
     if (L.sub){ montanhas(p[0], p[1] - 14 * esc, esc); textoHalo(L.t, p[0], p[1] + 6 * esc, '#4b5d66', 14 * esc / FS, '700', ocupados); continue; }   // Serra da Bocaina
     vilinha(p[0], p[1], esc);
     const dxN = /^Natividade/.test(L.t) ? -46 * esc : 0;   // Natividade fica na beira da represa: nome para o lado de fora
+    if (RETRATO && /^Natividade/.test(L.t)) continue;   // em pé o nome ficaria sob o selo da cidade; fica só o ícone
     textoHalo(L.t, p[0] + dxN, p[1] + 20 * esc + (L.dy ? 6 * esc : 0), '#4b5d66', (L.peq ? 12.5 : 13.5) * esc / FS, '650', ocupados);
   }
   desenharCidade(esc, ocupados);
@@ -1830,7 +1858,8 @@ document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && FG.e) fe
 window.addEventListener('resize', () => { if (FG.e){ desenharHoras(); desenharDias(); } });
 
 /* toque no card ou no pino de uma régua (sem arrastar) abre a ficha */
-const caixaEm = (x, y) => { for (let i = CAIXAS.length - 1; i >= 0; i--){ const [a, b, w, h] = CAIXAS[i].r; if (x >= a && x <= a + w && y >= b && y <= b + h) return CAIXAS[i]; } return null; };
+const caixaEm = (x, y) => {
+   for (let i = CAIXAS.length - 1; i >= 0; i--){ const [a, b, w, h] = CAIXAS[i].r; if (x >= a && x <= a + w && y >= b && y <= b + h) return CAIXAS[i]; } return null; };
 let toqueIni = null;
 cena.addEventListener('pointerdown', ev => {
   if (ev.target.closest('button')) { toqueIni = null; return; }
