@@ -30,6 +30,11 @@ canvas#cv{display:block;width:100%;height:100%}
 .voltar-painel{position:absolute;z-index:3;left:14px;top:14px;background:#fff;color:var(--tinta);font-weight:650;font-size:13.5px;
   text-decoration:none;padding:8px 14px;border-radius:999px;box-shadow:0 2px 8px #0003}
 .voltar-painel:hover{background:#eef2f3}
+.simples .dica-zoom,.simples .zoom{display:none}
+.tv .zoom,.tv .voltar-painel,.tv .visoes,.tv .painel-btn,.tv .selo{display:none}
+.visoes{position:absolute;z-index:3;left:166px;top:14px;display:flex;background:#fff;border-radius:999px;box-shadow:0 2px 8px #0003;padding:3px}
+.visoes button{border:0;background:none;color:var(--tinta);font:650 13px/1 system-ui,sans-serif;padding:7px 12px;border-radius:999px;cursor:pointer}
+.visoes button[aria-pressed=true]{background:#1d2b33;color:#fff}
 .selo{position:absolute;left:14px;top:58px;background:#1d2b33d9;color:#fff;font-size:12.5px;
   padding:5px 10px;border-radius:999px;letter-spacing:.2px}
 .painel{position:absolute;top:12px;right:12px;bottom:12px;width:380px;overflow-y:auto;padding:18px 18px 28px;
@@ -91,6 +96,7 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
   .cena{position:relative;inset:auto;height:calc(100vh - 78px);height:calc(100svh - 78px);min-height:420px;touch-action:pan-y}
   .com-zoom .cena{touch-action:none}
   .voltar-painel{left:auto;right:10px;top:10px;font-size:12.5px;padding:7px 11px}
+  .visoes{left:10px;top:auto;bottom:28px}
   .selo{left:10px;top:10px;max-width:calc(100% - 165px);font-size:11px;line-height:1.3;padding:5px 10px;border-radius:12px}
   .painel{position:relative;z-index:4;top:auto;right:auto;bottom:auto;width:auto;max-height:none;overflow:visible;margin-top:-16px;
     border-radius:18px 18px 0 0;border:0;background:#f7f9fa;backdrop-filter:none;box-shadow:0 -6px 22px #0000003a;
@@ -144,6 +150,7 @@ input[type=range]{width:100%;margin:10px 0 2px;accent-color:var(--tinta)}
 <body>
 <main class="app">
   <a class="voltar-painel" href="../">‹ Voltar ao painel</a>
+  <div class="visoes" role="group" aria-label="Visão do mapa"><button type="button" data-visao="detalhado">Detalhado</button><button type="button" data-visao="simples">Simplificado</button></div>
   <section class="cena" id="cena" aria-label="Mapa ilustrado da bacia do Rio Paraitinga">
     <canvas id="cv"></canvas>
     <div class="selo">Bacia do Rio Paraitinga · níveis reais das réguas (SP Águas) · ilustração fora de escala</div>
@@ -298,11 +305,28 @@ function erf(x){ const s = x < 0 ? -1 : 1; x = Math.abs(x); const t = 1 / (1 + .
   return s * (1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - .284496736) * t + .254829592) * t * Math.exp(-x * x)); }
 let _bo = null; const BOCAINA = () => _bo ??= geo(-22.80, -44.72);
 const ptsGeo = a => a.map(([la, lo]) => geo(la, lo));
+/* traçado simplificado: tira as curvinhas pequenas (Douglas-Peucker) e deixa só o desenho geral de cada rio */
+/* duas visões: detalhada (rios como no OpenStreetMap, o mais fiel possível) e simplificada (só ilustrativa: rios suavizados, nascentes finas).
+   Trocar de visão recarrega a página, porque o desenho dos rios muda o relevo e as posições das réguas. */
+const PARAMS = new URLSearchParams(location.search), TV = PARAMS.has('tv');   // ?tv=1: tela cheia para TV/apresentação (sem painel nem botões)
+const SIMPLES = (() => { try { return (PARAMS.get('visao') ?? (TV ? 'simples' : localStorage.getItem('bacia-visao'))) === 'simples'; } catch { return TV; } })();
+const EPS_RIO = .02;
+function simplificar(pts, eps){
+  const n = pts.length; if (n < 3) return pts;
+  const manter = new Uint8Array(n); manter[0] = manter[n - 1] = 1; const pilha = [[0, n - 1]];
+  while (pilha.length){
+    const [a, b] = pilha.pop(); let dmax = 0, im = -1;
+    const ax = pts[a][0] * AX, ay = pts[a][1], bx = pts[b][0] * AX, by = pts[b][1], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1e-9;
+    for (let i = a + 1; i < b; i++){ const d = Math.abs((pts[i][0] * AX - ax) * dy - (pts[i][1] - ay) * dx) / L; if (d > dmax){ dmax = d; im = i; } }
+    if (dmax > eps && im > 0){ manter[im] = 1; pilha.push([a, im], [im, b]); }
+  }
+  return pts.filter((_, i) => manter[i]);
+}
 const RIOS = [
-  {id:'main', nome:'Rio Paraitinga', w:1, cfk:1, mean:0, grp:'m', pts:ptsGeo(GEO.main)},
-  {id:'jacui', nome:'Rio Jacuí', w:.72, cfk:0, mean:0, grp:'m', join:'main', src:1480, pts:ptsGeo(GEO.jacui)},
-  {id:'chapeu', nome:'Ribeirão do Chapéu', w:.78, cfk:1, mean:0, grp:'c', join:'main', src:1180, pts:ptsGeo(GEO.chapeu)},
-  {id:'paraibuna', nome:'Rio Paraibuna', w:.95, cfk:0, mean:0, grp:'m', join:'main', src:900, pts:ptsGeo(GEO.paraibuna)},
+  {id:'main', nome:'Rio Paraitinga', w:1, cfk:1, mean:0, grp:'m', pts:SIMPLES ? simplificar(ptsGeo(GEO.main), EPS_RIO) : ptsGeo(GEO.main)},
+  {id:'jacui', nome:'Rio Jacuí', w:.72, cfk:0, mean:0, grp:'m', join:'main', src:1480, pts:SIMPLES ? simplificar(ptsGeo(GEO.jacui), EPS_RIO) : ptsGeo(GEO.jacui)},
+  {id:'chapeu', nome:'Ribeirão do Chapéu', w:.78, cfk:1, mean:0, grp:'c', join:'main', src:1180, pts:SIMPLES ? simplificar(ptsGeo(GEO.chapeu), EPS_RIO) : ptsGeo(GEO.chapeu)},
+  {id:'paraibuna', nome:'Rio Paraibuna', w:.95, cfk:0, mean:0, grp:'m', join:'main', src:900, pts:SIMPLES ? simplificar(ptsGeo(GEO.paraibuna), EPS_RIO) : ptsGeo(GEO.paraibuna)},
 ];
 const RIO = Object.fromEntries(RIOS.map(r => [r.id, r]));
 
@@ -775,8 +799,10 @@ function desproj(x, y){ // tela → (u, v)
   const xr = (x - cx) / S, yr = (cy - y) / S, c = Math.cos(ROT), s = Math.sin(ROT);
   return [(xr * c + yr * s) / AX + .5, -xr * s + yr * c + .5];
 }
-const centroTela = () => [livreW / 2, H / 2 + (horizontal ? 10 : 0)];
+let MARG = null;   // visão simplificada: espaço reservado para as fileiras de cards
+const centroTela = () => MARG ? [livreW / 2, (MARG.top + H - MARG.bot) / 2] : [livreW / 2, H / 2 + (horizontal ? 10 : 0)];
 function aplicarCamera(){
+  if (SIMPLES){ Z = 1; camX = cam0[0]; camY = cam0[1]; }   // visão simplificada: fixa, sem zoom nem arrasto
   Z = clamp(Z, 1, 18);
   const folga = .25 / Z + .05;
   camX = clamp(camX, caixa[0] - folga, caixa[1] + folga); camY = clamp(camY, caixa[2] - folga, caixa[3] + folga);
@@ -812,7 +838,9 @@ function prepararVista(){
     const X = (u - .5) * AX, Y = v - .5, xr = X * c - Y * s, yr = X * s + Y * c;
     x0 = Math.min(x0, xr); x1 = Math.max(x1, xr); y0 = Math.min(y0, yr); y1 = Math.max(y1, yr);
   }
-  const mx = horizontal ? 70 : 40, my = horizontal ? 80 : 70;
+  let mx = horizontal ? 70 : 40, my = horizontal ? 80 : 70;
+  MARG = null;
+  if (modoInfo()){ const e = escInfo(); MARG = {top: 92 + 86 * e + 26, bot: 46 * e + 86 * e + 30}; mx = 50; my = (MARG.top + MARG.bot) / 2; }
   S0 = Math.min((livreW - 2 * mx) / (x1 - x0), (H - 2 * my) / (y1 - y0));
   cam0 = [(x0 + x1) / 2, (y0 + y1) / 2]; caixa = [x0, x1, y0, y1];
   if (mudou){ S0Pronto = true; detalhe = detalheNovo = null; zoomInicial(); } else aplicarCamera();
@@ -871,17 +899,24 @@ function naLago(u, v){
 }
 function desenharLeitos(){
   ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const escala = clamp(S / 650, .7, 2.2);
+  const escala = clamp(S / 650, .7, 2.2), TZ = SIMPLES ? .14 : 0;   // TZ: fração do rio, a partir da nascente, em que ele vai engrossando
   for (const R of RIOS){
     const passo = Math.max(1, Math.floor(R.n / 1400));
+    let kt = 0; while (kt < R.n - 1 && R.s[kt] < TZ) kt++;
     const rota = new Path2D(); let novo = true;
-    for (let k = 0; k < R.n; k += passo){
+    for (let k = Math.max(0, kt - passo); k < R.n; k += passo){
       if (naLago(R.P[k][0], R.P[k][1] - .004)){ novo = true; continue; }
       const p = proj(R.P[k][0], R.P[k][1]); novo ? rota.moveTo(p[0], p[1]) : rota.lineTo(p[0], p[1]); novo = false;
     }
     const n = nivel(R, .9, t), grande = R.w >= .7, cheio = clamp((n - BASE) / 3, 0, 1.4);
     const larg = (grande ? 2.6 : 1.4) * escala + (grande ? clamp((n - BASE) / 2.5, 0, 1.6) : 0);
     ctx.setLineDash([]); ctx.strokeStyle = 'rgba(38,100,156,.95)'; ctx.lineWidth = larg; ctx.stroke(rota);
+    // nascente: começa bem fininho e engrossa aos poucos
+    for (let k = 0; k < kt; k += passo){
+      const k2 = Math.min(kt, k + passo), a = proj(R.P[k][0], R.P[k][1]), b = proj(R.P[k2][0], R.P[k2][1]);
+      ctx.lineWidth = Math.max(.6, larg * (.15 + .85 * smooth(0, TZ, R.s[k])));
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    }
     // pontinhos que escorrem pelo centro do rio: mais rápidos quando o rio está cheio
     ctx.strokeStyle = `rgba(236,246,255,${.5 + .3 * Math.min(1, cheio)})`; ctx.lineWidth = Math.max(1.6, larg * .5);
     ctx.setLineDash([.01, (grande ? 20 : 16) * escala]); ctx.lineDashOffset = -relogioReal * (10 + 26 * cheio) * escala;
@@ -1009,9 +1044,9 @@ const opcoesEtiqueta = (() => { // posições candidatas ao redor do pino, de pe
   return l;
 })();
 const CAIXAS = [];   // áreas clicáveis das réguas (card e pino), em px da tela
-function desenharRotulos(ocupados){
+function desenharRotulos(ocupados, semNomes){
   CAIXAS.length = 0;
-  for (const N of NOMES_RIO){
+  for (const N of (semNomes ? [] : NOMES_RIO)){
     const R = RIO[N.rio], a = proj(...pontoNoRio(R, N.s - .03)), b = proj(...pontoNoRio(R, N.s + .03));
     let ang = Math.atan2(b[1] - a[1], b[0] - a[0]); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
     const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -1077,7 +1112,332 @@ function desenharRosa(){
   ctx.save(); ctx.font = '800 12px system-ui,sans-serif'; ctx.fillStyle = '#c0392b'; ctx.textAlign = 'center'; ctx.fillText('N', x + nx * 27, y + ny * 27 + 4); ctx.restore();
 }
 
+/* ---------- visão simplificada: infográfico (rios em faixa que engrossam, nomes dentro do rio, cards em fileiras) ---------- */
+const modoInfo = () => SIMPLES && horizontal && W >= 640;
+const escInfo = () => clamp(Math.min(livreW / 1250, H / 620), .62, 1.6) * FS;
+const LARG_RIO = {main: 30, paraibuna: 24, chapeu: 20, jacui: 19};
+const NOME_S = {jacui: .6, chapeu: .48, paraibuna: .8};
+const LADO = {sp818: 1, sp820: -1, sp35402: 1, sp662: 1, sp35388: 1, sp664: 1, '58040000': 1, sp35413: -1, sp489: -1};   // -1 fileira de cima, 1 de baixo
+function sLago(R){ // onde o rio entra na represa (null se não entra)
+  if (R.sLagoS === undefined){ R.sLagoS = null; for (let k = 0; k < R.n; k++) if (naLago(R.P[k][0], R.P[k][1] - .004)){ R.sLagoS = R.s[k]; break; } }
+  return R.sLagoS;
+}
+function faixaRio(R, esc){ // rio e represa numa forma só: o rio engrossa e, ao entrar na represa, se abre em lago
+  const passo = Math.max(1, Math.floor(R.n / 900)), s0 = R.id === 'paraibuna' ? .4 : 0, sL = sLago(R), g = [];
+  for (let k = 0; k < R.n; k += passo){
+    const s = R.s[k]; if (s < s0) continue;
+    const p = proj(R.P[k][0], R.P[k][1]), lev = clamp((nivel(R, s, t) - BASE) / (3.12 - BASE), 0, 1.8);
+    const cresce = R.id === 'paraibuna' ? smooth(s0, 1, s) ** .7 : smooth(0, .6, s) ** .7;   // nasce fininho e engrossa
+    if (LAGO && LAGO.dentro(p[0], p[1], -8 * esc)) break;   // entra um pouco na represa e para (a ponta fica dentro do lago)
+    if (!LAGO && sL != null && s > sL + .012) break;
+    const w = LARG_RIO[R.id] * esc * (.1 + .9 * cresce) * (.78 + .22 * Math.min(lev, 1.4));
+    g.push({x: p[0], y: p[1], w, s, lev});
+  }
+  const segs = [g];
+  alisar(segs, esc, 30, 3);
+  return FAIXAS[R.id] = segs.filter(g => g.length > 1);
+}
+function alisar(segs, esc, raio, passes){   // alisa o traçado e a largura na tela (curvas largas, sem bicos nem gomos)
+  for (const g of segs){
+    if (g.length < 5) continue;
+    let tot = 0; for (let i = 1; i < g.length; i++) tot += Math.hypot(g[i].x - g[i - 1].x, g[i].y - g[i - 1].y);
+    const r = clamp(Math.round(raio * esc / (tot / (g.length - 1) || 1)), 1, 80);
+    for (let passe = 0; passe < passes; passe++){
+      const xs = g.map(q => q.x), ys = g.map(q => q.y), ws = g.map(q => q.w);
+      for (let i = 0; i < g.length; i++){
+        const a = Math.max(0, i - r), b = Math.min(g.length - 1, i + r); let sx = 0, sy = 0, sw = 0;
+        for (let k = a; k <= b; k++){ sx += xs[k]; sy += ys[k]; sw += ws[k]; }
+        if (i > 0 && i < g.length - 1){ g[i].x = sx / (b - a + 1); g[i].y = sy / (b - a + 1); }
+        g[i].w = sw / (b - a + 1);
+      }
+    }
+  }
+}
+function montanhas(x, y, k){ // serra: três picos com neve no alto
+  ctx.save();
+  for (const [dx, h, lw, cor] of [[-26, 42, 30, '#8fa89a'], [24, 38, 28, '#8fa89a'], [0, 58, 36, '#7a9488']]){
+    const bx = x + dx * k, by = y, tx = bx, ty = y - h * k;
+    ctx.fillStyle = cor; ctx.beginPath(); ctx.moveTo(bx - lw * k, by); ctx.lineTo(tx, ty); ctx.lineTo(bx + lw * k, by); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.08)'; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(bx + lw * k, by); ctx.lineTo(bx + lw * k * .25, by); ctx.closePath(); ctx.fill();   // lado na sombra
+    ctx.fillStyle = '#f7f8f6'; const f = .28; ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(tx + lw * k * f, ty + h * k * f); ctx.lineTo(tx + lw * k * f * .3, ty + h * k * f * .8);
+    ctx.lineTo(tx - lw * k * f * .2, ty + h * k * f); ctx.lineTo(tx - lw * k * f, ty + h * k * f); ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+}
+function vilinha(x, y, k){
+  ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 3; ctx.shadowOffsetY = 1;
+  for (const [dx, dy, kk] of [[-8, 2, .8], [8, 2, .8], [0, -2, 1]]){
+    const cx_ = x + dx * k, cy_ = y + dy * k, q = k * kk;
+    ctx.fillStyle = '#efe2cb'; ctx.fillRect(cx_ - 5 * q, cy_ - 4 * q, 10 * q, 8 * q);
+    ctx.fillStyle = '#a5523a'; ctx.beginPath(); ctx.moveTo(cx_ - 6.5 * q, cy_ - 4 * q); ctx.lineTo(cx_, cy_ - 10 * q); ctx.lineTo(cx_ + 6.5 * q, cy_ - 4 * q); ctx.fill();
+  }
+  ctx.restore();
+}
+const FAIXAS = {};
+function noFaixa(R, s){ // ponto da faixa (já alisada) mais perto da posição s
+  let m = null, md = 1e9;
+  for (const g of FAIXAS[R.id] || []) for (const q of g){ const d = Math.abs(q.s - s); if (d < md){ md = d; m = q; } }
+  return m ? [m.x, m.y] : proj(...pontoNoRio(R, s));
+}
+function contornoFaixa(g, extra){
+  const esq = [], dir = [];
+  for (let i = 0; i < g.length; i++){
+    const a = g[Math.max(0, i - 1)], b = g[Math.min(g.length - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+    const h = g[i].w / 2 + extra(g[i]), nx = -dy / l * h, ny = dx / l * h;
+    esq.push([g[i].x + nx, g[i].y + ny]); dir.push([g[i].x - nx, g[i].y - ny]);
+  }
+  const P = new Path2D(); esq.forEach((q, i) => i ? P.lineTo(...q) : P.moveTo(...q)); for (let i = dir.length - 1; i >= 0; i--) P.lineTo(...dir[i]); P.closePath();
+  return P;
+}
+function nomeNoRio(g, sAlvo, txt){
+  let idx = 0, md = 1e9; g.forEach((q, i) => { const d = Math.abs(q.s - sAlvo); if (d < md){ md = d; idx = i; } });
+  const L = [0]; for (let i = 1; i < g.length; i++) L.push(L[i - 1] + Math.hypot(g[i].x - g[i - 1].x, g[i].y - g[i - 1].y));
+  const fonte = clamp(g[idx].w * .6, 10, 26);
+  ctx.font = `italic 750 ${fonte}px system-ui,Segoe UI,sans-serif`;
+  const tw = ctx.measureText(txt).width * 1.06;
+  let ini = L[idx] - tw / 2, fim = L[idx] + tw / 2;
+  if (ini < 0){ fim -= ini; ini = 0; } if (fim > L.at(-1)){ ini -= fim - L.at(-1); fim = L.at(-1); } if (ini < 0) return;
+  const em = d => { let i = 0; while (i < L.length - 2 && L[i + 1] < d) i++; const f = (d - L[i]) / ((L[i + 1] - L[i]) || 1), a = g[i], b = g[i + 1];
+    return {x: lerp(a.x, b.x, f), y: lerp(a.y, b.y, f), ang: Math.atan2(b.y - a.y, b.x - a.x)}; };
+  const rev = em(fim).x < em(ini).x;   // lê sempre da esquerda para a direita
+  ctx.save(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.shadowColor = 'rgba(10,50,90,.55)'; ctx.shadowBlur = 3;
+  let d = rev ? fim : ini;
+  for (const ch of txt){
+    const cw = ctx.measureText(ch).width * 1.06, q = em(rev ? d - cw / 2 : d + cw / 2);
+    ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.ang + (rev ? Math.PI : 0)); ctx.fillText(ch, 0, 1); ctx.restore();
+    d += rev ? -cw : cw;
+  }
+  ctx.restore();
+}
+const FUNDO_ST = [['#2e9e5b', '#1f7a44'], ['#d9a400', '#b07f00'], ['#ee8300', '#c45f00'], ['#df4a28', '#b3301a'], ['#d0202e', '#9b1c4a']];   // fundo do card principal: paleta oficial do site (a mesma de --normal … --transb)
+const TXT_ST = ['#23804a', '#9a7200', '#c46a00', '#c23a1c', '#9b1c4a'];   // mesma paleta, um tom mais escuro para ler sobre branco
+function formaLago(esc){ // represa: braço d'água deitado que recebe o Paraitinga e o Paraibuna e se abre até a borda da tela
+  const sm = sLago(RIO.main), M = proj(...pontoNoRio(RIO.main, Math.max(0, sm - .005))), F = proj(...pontoNoRio(RIO.main, 1));
+  const x0 = M[0] - 30 * esc, xr = W + 80 * esc, yEnd = F[1] + 10 * esc;
+  const cy = x => M[1] + (yEnd - M[1]) * clamp((x - x0) / (xr - x0), 0, 1);
+  const hm = Math.min(105 * esc, (H - 150 * esc - yEnd) / .8);   // não desce até os cards de baixo
+  const meia = x => { const u = clamp((x - x0) / (Math.min(W, livreW) - x0), 0, 1); return 13 * esc + hm * smooth(0, 1, u) ** .7; };
+  const ond = x => clamp((x - x0) / (120 * esc), 0, 1);   // sem ondulação na boca
+  const topo = (x, ex = 0) => cy(x) - meia(x) * (1 + .18 * ond(x)) - ond(x) * (5 * esc * Math.sin(x / (38 * esc) + 1) + 3 * esc * Math.sin(x / (15 * esc))) - ex;
+  const fundo = (x, ex = 0) => cy(x) + meia(x) * (1 - .18 * ond(x)) + ond(x) * (4 * esc * Math.sin(x / (31 * esc) + 2.4) + 2.5 * esc * Math.sin(x / (13 * esc) + .5)) + ex;
+  const dentro = (x, y, ex = 0) => x > x0 - ex && y > topo(x, ex) && y < fundo(x, ex);
+  const path = extra => {
+    const P = new Path2D(), N = 90, xa = x0 - extra;
+    const xs = Array.from({length: N + 1}, (_, i) => xa + (xr - xa) * (i / N) ** 1.4);   // mais pontos perto da boca
+    const r0 = (fundo(xa, extra) - topo(xa, extra)) / 2, ym = (fundo(xa, extra) + topo(xa, extra)) / 2;
+    P.moveTo(xa, topo(xa, extra));
+    for (const x of xs.slice(1)) P.lineTo(x, topo(x, extra));
+    for (const x of xs.slice(1).reverse()) P.lineTo(x, fundo(x, extra));
+    P.lineTo(xa, fundo(xa, extra)); P.arc(xa, ym, r0, Math.PI / 2, -Math.PI / 2);   // boca arredondada, emendada no rio
+    P.closePath(); return P;
+  };
+  const xc = x0 + (Math.min(W, livreW) - x0) * .58, c = [xc, (topo(xc) + fundo(xc)) / 2];
+  return LAGO = {path, c, a: (Math.min(W, livreW) - x0) * .5, b: meia(xc), dentro};
+}
+let LAGO = null;
+function desenharRios(esc){
+  const lago = formaLago(esc), todas = {}, pecas = [];
+  for (const id of ['paraibuna', 'jacui', 'chapeu', 'main']) for (const g of (todas[id] = faixaRio(RIO[id], esc))) pecas.push(g);
+  const camada = (extra, cor) => { ctx.fillStyle = cor;
+    for (const g of pecas){ ctx.fill(contornoFaixa(g, extra)); for (const q of [g[0], g.at(-1)]){ ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(.5, q.w / 2 + extra(q)), 0, Math.PI * 2); ctx.fill(); } } };
+  ctx.fillStyle = 'rgba(150,196,235,.45)'; ctx.fill(lago.path(5 * esc));
+  camada(q => (4 + 7 * clamp(q.lev - 1, 0, .8)) * esc, 'rgba(150,196,235,.45)');   // halo: cresce quando o rio passa da margem
+  ctx.fillStyle = '#3a86c8'; ctx.fill(lago.path(0));
+  camada(() => 0, '#3a86c8');
+  ctx.save(); ctx.clip(lago.path(-8 * esc)); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 1.5 * esc; ctx.lineCap = 'round';   // ondinhas na represa
+  for (let i = 0; i < 7; i++){
+    const f = (relogioReal * .12 + i / 7) % 1, x = lago.c[0] + (hash(i, 3) - .5) * lago.a * 1.3, y = lago.c[1] + (hash(i, 9) - .5) * lago.b * 1.2 + (i % 2 ? 1 : -1) * 22 * esc;
+    ctx.globalAlpha = Math.sin(f * Math.PI); ctx.beginPath(); ctx.moveTo(x - 9 * esc, y); ctx.quadraticCurveTo(x, y - 4 * esc, x + 9 * esc, y); ctx.stroke();
+  }
+  ctx.restore();
+  ctx.save(); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.shadowColor = 'rgba(10,50,90,.5)'; ctx.shadowBlur = 3;
+  ctx.font = `italic 650 ${12 * esc}px system-ui,Segoe UI,sans-serif`; ctx.fillText('Represa de', lago.c[0], lago.c[1] - 9 * esc);
+  ctx.font = `italic 800 ${16 * esc}px system-ui,Segoe UI,sans-serif`; ctx.fillText('Paraibuna', lago.c[0], lago.c[1] + 9 * esc);
+  ctx.restore();
+  for (const g of pecas){   // água correndo: mais rápida quando o rio está cheio
+    const lev = g.reduce((a, q) => a + q.lev, 0) / g.length;
+    ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.45)'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(1.4, 2.2 * esc);
+    ctx.setLineDash([.01, 18 * esc]); ctx.lineDashOffset = -relogioReal * (12 + 30 * lev) * esc;
+    ctx.beginPath(); g.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.stroke(); ctx.restore();
+  }
+  const nomes = {main: 'Rio Paraitinga', jacui: 'Rio Jacuí', chapeu: 'Ribeirão do Chapéu', paraibuna: 'Rio Paraibuna'};
+  for (const id in nomes){
+    let alvo = NOME_S[id];
+    if (id === 'main'){   // no maior trecho livre entre duas réguas
+      let md = -1; for (const [a, b] of [['sp818', 'sp35402'], ['sp35402', 'sp662'], ['sp662', 'sp35388'], ['sp35388', 'sp664']]){
+        const pa = noFaixa(RIO.main, E[a].s), pb = noFaixa(RIO.main, E[b].s), d = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+        if (d > md){ md = d; alvo = (E[a].s + E[b].s) / 2; } } }
+    const g = todas[id].find(g => g[0].s <= alvo && g.at(-1).s >= alvo); if (g) nomeNoRio(g, alvo, nomes[id]);
+  }
+}
+function desenharCidade(esc, ocupados){
+  const p = noFaixa(E.sp664.R, E.sp664.s), y0 = p[1] - 30 * esc;
+  ctx.save();
+  const casa = (x, y, k, cor) => { ctx.fillStyle = cor; ctx.fillRect(x - 6 * k, y - 5 * k, 12 * k, 10 * k);
+    ctx.fillStyle = '#7d3a24'; ctx.beginPath(); ctx.moveTo(x - 8 * k, y - 5 * k); ctx.lineTo(x, y - 12 * k); ctx.lineTo(x + 8 * k, y - 5 * k); ctx.fill(); };
+  ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
+  casa(p[0] - 20 * esc, y0 + 4 * esc, esc, '#e9d9bf'); casa(p[0] + 20 * esc, y0 + 4 * esc, esc, '#e9d9bf');
+  casa(p[0] - 9 * esc, y0, esc * 1.1, '#f3e7d2'); casa(p[0] + 9 * esc, y0, esc * 1.1, '#f3e7d2');
+  ctx.fillStyle = '#fbf6ec'; ctx.fillRect(p[0] - 4 * esc, y0 - 20 * esc, 8 * esc, 18 * esc);   // torre da Matriz
+  ctx.fillStyle = '#7d3a24'; ctx.beginPath(); ctx.moveTo(p[0] - 5 * esc, y0 - 20 * esc); ctx.lineTo(p[0], y0 - 28 * esc); ctx.lineTo(p[0] + 5 * esc, y0 - 20 * esc); ctx.fill();
+  ctx.restore();
+  ctx.save(); ctx.font = `800 ${15 * esc}px system-ui,Segoe UI,sans-serif`;
+  const tw = ctx.measureText('São Luiz do Paraitinga').width + 22 * esc, ph = 26 * esc, py = p[1] + 64 * esc;
+  ctx.fillStyle = '#1d2b33'; ctx.shadowColor = 'rgba(0,0,0,.2)'; ctx.shadowBlur = 6; ctx.beginPath(); ctx.roundRect(p[0] - tw / 2, py - ph / 2, tw, ph, ph / 2); ctx.fill();
+  ctx.shadowColor = 'transparent'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('São Luiz do Paraitinga', p[0], py + 1);
+  ctx.restore(); ocupados.push([p[0] - tw / 2, py - ph / 2, tw, ph]);
+}
+function desenharCartoes(esc, ocupados){
+  CAIXAS.length = 0;
+  const itens = EST.map(e => {
+    const p = noFaixa(e.R, e.sPino ?? e.s), n = leituraM(e, t), n1 = leituraM(e, Math.max(0, t - 2)), d = n != null && n1 != null ? n - n1 : 0;
+    const st = n == null ? -1 : statusDe(n, e.cotas), cor = n == null ? '#8a979e' : d > .02 ? '#d8402b' : d < -.02 ? '#2e9e5b' : '#3d7fb5';   // mesma regra do mapa detalhado: subindo vermelho, baixando verde, estável azul
+    const tend = n == null ? '' : d > .02 ? '↑ subindo' : d < -.02 ? '↓ baixando' : '→ estável';
+    const big = !!e.cidade, w = (big ? 196 : 142) * esc, h = (big ? 86 : 70) * esc;
+    return {e, p, n, st, cor, tend, big, w, h, lado: LADO[e.cod] || 1};
+  });
+  const topo = 92, base_ = H - 46 * esc;
+  for (const lado of [-1, 1]){
+    const fila = itens.filter(i => i.lado === lado).sort((a, b) => a.p[0] - b.p[0]);
+    const xmax = livreW - (lado > 0 ? 78 : 12), xs = fila.map(i => i.p[0]);
+    fila.forEach((it, i) => { if (i) xs[i] = Math.max(xs[i], xs[i - 1] + (fila[i - 1].w + it.w) / 2 + 12); });
+    const desl = fila.reduce((a, it, i) => a + xs[i] - it.p[0], 0) / (fila.length || 1);
+    fila.forEach((it, i) => { xs[i] -= desl; });
+    for (let i = 0; i < fila.length; i++) xs[i] = Math.max(xs[i], 12 + fila[i].w / 2, i ? xs[i - 1] + (fila[i - 1].w + fila[i].w) / 2 + 12 : -1e9);
+    for (let i = fila.length - 1; i >= 0; i--) xs[i] = Math.min(xs[i], xmax - fila[i].w / 2, i < fila.length - 1 ? xs[i + 1] - (fila[i + 1].w + fila[i].w) / 2 - 12 : 1e9);
+    fila.forEach((it, i) => { it.r = [xs[i] - it.w / 2, lado < 0 ? topo : base_ - it.h, it.w, it.h]; });
+  }
+  // linhas do pino até o card
+  ctx.save(); ctx.strokeStyle = 'rgba(29,43,51,.5)'; ctx.lineWidth = 1.5;
+  for (const it of itens){
+    const [x, y, w, h] = it.r, ex = clamp(it.p[0], x + 14, x + w - 14), ey = it.lado < 0 ? y + h : y;
+    ctx.beginPath(); ctx.moveTo(it.p[0], it.p[1]); ctx.lineTo(ex, ey); ctx.stroke();
+  }
+  ctx.restore();
+  for (const it of itens){
+    const [x, y, w, h] = it.r, r = 10 * esc;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+    const cheio = it.big && it.n != null && it.st >= 0;
+    const corFaixa = it.n != null && it.st >= 0 ? STATUS[it.st].cor : it.cor;   // cantinho = cota oficial, na paleta do site
+    const corTxt = it.n != null && it.st >= 0 ? TXT_ST[it.st] : it.cor;
+    if (cheio){ const [c1, c2] = FUNDO_ST[it.st] || FUNDO_ST[0], gr = ctx.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, c1); gr.addColorStop(1, c2); ctx.fillStyle = gr; }
+    else ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.fill(); ctx.restore();
+    if (!cheio){ ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.clip(); ctx.fillStyle = corFaixa; ctx.fillRect(x, y, 7 * esc, h); ctx.restore(); }
+    const px = x + (cheio ? 14 : 16) * esc; ctx.save(); ctx.textBaseline = 'alphabetic'; ctx.fillStyle = cheio ? 'rgba(255,255,255,.9)' : '#4b5d66';
+    ctx.font = `650 ${(it.big ? 13 : 12) * esc}px system-ui,Segoe UI,sans-serif`;
+    ctx.fillText(it.big ? 'Passarela · centro da cidade' : it.e.curto, px, y + 18 * esc);
+    ctx.fillStyle = cheio ? '#fff' : '#1d2b33'; ctx.font = `800 ${(it.big ? 32 : 23) * esc}px system-ui,Segoe UI,sans-serif`;
+    const num = it.n == null ? (carregando ? '…' : '—') : fmt(it.n); ctx.fillText(num, px, y + (it.big ? 52 : 43) * esc);
+    if (it.n != null){ const nw = ctx.measureText(num).width; ctx.font = `700 ${(it.big ? 16 : 13) * esc}px system-ui,sans-serif`; ctx.fillText(' m', px + nw, y + (it.big ? 52 : 43) * esc); }
+    const stTxt = it.n == null ? 'sem leitura' : (it.st >= 0 ? corSt(it.st).nome : it.tend);
+    const aw = it.n != null ? (it.big ? 36 : 26) * esc : 0;   // espaço da setinha à direita
+    let fs = (it.big ? 13 : 11.5) * esc; ctx.font = `650 ${fs}px system-ui,Segoe UI,sans-serif`;
+    const cabe = w - 24 * esc - aw, tw = ctx.measureText(stTxt).width; if (tw > cabe){ fs *= cabe / tw; ctx.font = `650 ${fs}px system-ui,Segoe UI,sans-serif`; }
+    if (cheio) ctx.font = `800 ${fs}px system-ui,Segoe UI,sans-serif`;
+    ctx.fillStyle = cheio ? '#fff' : corTxt; ctx.fillText(stTxt, px, y + h - 11 * esc);
+    if (it.n != null){   // setona de tendência à direita: sobe (vermelha), desce (verde), estável (azul)
+      const k = (it.big ? 1 : .8) * esc, ax = x + w - 22 * k - 4 * esc, ay = y + h / 2 - 4 * esc, d = it.cor === '#d8402b' ? -1 : it.cor === '#2e9e5b' ? 1 : 0;
+      ctx.fillStyle = cheio ? '#fff' : it.cor; ctx.beginPath();
+      if (d === 0){ ctx.moveTo(ax - 12 * k, ay - 5 * k); ctx.lineTo(ax + 1 * k, ay - 5 * k); ctx.lineTo(ax + 1 * k, ay - 13 * k); ctx.lineTo(ax + 14 * k, ay); ctx.lineTo(ax + 1 * k, ay + 13 * k); ctx.lineTo(ax + 1 * k, ay + 5 * k); ctx.lineTo(ax - 12 * k, ay + 5 * k); }
+      else { const top = d < 0;   // seta para cima
+        const y1 = top ? ay - 15 * k : ay + 15 * k, y2 = top ? ay - 1 * k : ay + 1 * k, y3 = top ? ay + 15 * k : ay - 15 * k;
+        ctx.moveTo(ax, y1); ctx.lineTo(ax + 13 * k, y2); ctx.lineTo(ax + 5 * k, y2); ctx.lineTo(ax + 5 * k, y3); ctx.lineTo(ax - 5 * k, y3); ctx.lineTo(ax - 5 * k, y2); ctx.lineTo(ax - 13 * k, y2); }
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    ocupados.push([x - 4, y - 4, w + 8, h + 8]);
+    CAIXAS.push({cod: it.e.cod, r: it.r}, {cod: it.e.cod, r: [it.p[0] - 12, it.p[1] - 12, 24, 24]});
+  }
+  // pinos por cima de tudo
+  for (const it of itens){
+    const rr = (it.big ? 9 : 7) * esc;
+    if (it.st >= 3){ const a = .5 + .5 * Math.sin(relogioReal * 4); ctx.save(); ctx.strokeStyle = it.big ? FUNDO_ST[it.st][0] : it.cor; ctx.globalAlpha = .25 + .45 * a; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(it.p[0], it.p[1], rr + 5 + 4 * a, 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    ctx.save(); ctx.fillStyle = it.cor; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(it.p[0], it.p[1], rr, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+}
+function manchaChuva(x, y, r, I, sem){ // chuva na região: mancha azul-acinzentada suave com riscos finos caindo
+  ctx.save();
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(84,112,150,${.16 + .16 * I})`); g.addColorStop(.55, `rgba(100,130,165,${.09 + .09 * I})`); g.addColorStop(1, 'rgba(110,140,175,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x, y, r * .78, 0, Math.PI * 2); ctx.clip();
+  ctx.strokeStyle = `rgba(70,100,140,${.22 + .22 * I})`; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+  const n = Math.round(8 + 26 * I), L = r * .09;
+  for (let i = 0; i < n; i++){
+    const f = (hash(i, sem) + relogioReal * (.35 + .25 * I)) % 1, px = x + (hash(sem, i * 7) * 2 - 1) * r * .8 + f * L * .5, py = y - r * .8 + f * r * 1.6;
+    ctx.globalAlpha = Math.sin(f * Math.PI); ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - L * .35, py + L); ctx.stroke();
+  }
+  ctx.restore();
+}
+function desenharChuvaSimples(esc){ // no ponto real de cada pluviômetro (os das réguas ficam no mesmo posto)
+  FONTES.forEach((e, i) => {
+    const mm = chuvaHora(e.cod, t); if (mm < .2) return;
+    const [x, y] = proj(...e.uv), I = clamp(mm / 10, .15, 1);
+    manchaChuva(x, y, (50 + 70 * I) * esc, I, i * 13 + 5);
+  });
+}
+function desenharLegenda(esc, ocupados){
+  const itens = [{cor: '#d8402b', txt: '↑ subindo'}, {cor: '#3d7fb5', txt: '→ estável'}, {cor: '#2e9e5b', txt: '↓ baixando'}, {txt: '(2 h)', fim: true},
+    ...STATUS.map(q => ({cor: q.cor, txt: q.nome, quad: true, sep: q === STATUS[0]})), {nuvem: true, txt: 'chuva na última hora', sep: true}];
+  ctx.save(); let f = 12.5 * esc; const disp = livreW - 78 - 20;
+  const medir = () => { ctx.font = `600 ${f}px system-ui,Segoe UI,sans-serif`; return itens.map(i => ctx.measureText(i.txt).width + (i.cor || i.nuvem ? 18 * f / 12.5 : 0) + (i.sep ? 22 : 0) + 12 * f / 12.5); };
+  let larg = medir(), tot = larg.reduce((a, b) => a + b, 0) + 20 * esc; if (tot > disp){ f *= disp / tot; larg = medir(); tot = larg.reduce((a, b) => a + b, 0) + 20 * esc; }
+  const h = 30 * esc, x0 = clamp((livreW - 78) / 2 - tot / 2, 10, Math.max(10, livreW - 78 - tot)), y0 = H - h - 8, u = f / 12.5;
+  ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.shadowColor = 'rgba(0,0,0,.12)'; ctx.shadowBlur = 8; ctx.beginPath(); ctx.roundRect(x0, y0, tot, h, h / 2); ctx.fill(); ctx.shadowColor = 'transparent';
+  let x = x0 + 14 * esc; ctx.textBaseline = 'middle';
+  itens.forEach((i, k) => {
+    if (i.sep){ ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(x - 4 * u, y0 + 7 * esc, 1, h - 14 * esc); x += 14 * u; }
+    if (i.cor){ ctx.fillStyle = i.cor; ctx.beginPath(); if (i.quad) ctx.roundRect(x, y0 + h / 2 - 5 * u, 10 * u, 10 * u, 2.5 * u); else ctx.arc(x + 6 * u, y0 + h / 2, 6 * u, 0, Math.PI * 2); ctx.fill(); x += 18 * u; }
+    if (i.nuvem){ manchaChuva(x + 7 * u, y0 + h / 2, 11 * u, 1, 3); x += 18 * u; }
+    ctx.fillStyle = '#33424b'; ctx.fillText(i.txt, x, y0 + h / 2); x += ctx.measureText(i.txt).width + 12 * u;
+  });
+  ctx.restore();
+  ocupados.push([x0, y0, tot, h]);
+}
+function desenharTitulo(esc, ocupados){
+  if (!document.body.classList.contains('sem-painel')) return;
+  const x = livreW / 2, ao = aoVivo();
+  ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = '#1d2b33'; ctx.font = `800 ${22 * esc}px system-ui,Segoe UI,sans-serif`;
+  ctx.fillText('Como a cheia chega a São Luiz do Paraitinga', x, 34 * esc);
+  ctx.font = `600 ${14 * esc}px system-ui,Segoe UI,sans-serif`; ctx.fillStyle = ao ? '#2e7d4f' : '#7a5a10';
+  ctx.fillText(carregando ? 'carregando leituras…' : `${horaTxt(t)} · ${ao ? 'ao vivo' : 'revendo as últimas 48 h'}`, x, 56 * esc);
+  ctx.restore();
+}
+function desenharSimples(){
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const gb = ctx.createLinearGradient(0, 0, 0, cv.height); gb.addColorStop(0, '#f5f2ea'); gb.addColorStop(1, '#e2ebdd');
+  ctx.fillStyle = gb; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const esc = escInfo();
+  if (modoInfo()) desenharChuvaSimples(esc);   // atrás dos rios
+  const ocupados = [[0, 0, Math.min(540, livreW), 90], [livreW - 130, 0, 130, 60], [livreW - 66, H - 176, 66, 176]];
+  desenharRios(esc);
+  if (!modoInfo()){ desenharRotulos(ocupados, true); desenharChuva(ocupados); return; }   // celular em pé: cards ao lado dos pinos
+  desenharTitulo(esc, ocupados);
+  for (const L of LUGARES){
+    if (L.lago) L.uv = centroLago();
+    const p = proj(L.uv[0], L.uv[1]);
+    if (p[0] < 30 || p[0] > livreW - 30 || p[1] < 20 || p[1] > H - 10) continue;
+    if (L.lago) continue;   // o nome vai dentro do lago
+    if (L.sub){ montanhas(p[0], p[1] - 14 * esc, esc); textoHalo(L.t, p[0], p[1] + 6 * esc, '#4b5d66', 14 * esc / FS, '700', ocupados); continue; }   // Serra da Bocaina
+    vilinha(p[0], p[1], esc);
+    const dxN = /^Natividade/.test(L.t) ? -46 * esc : 0;   // Natividade fica na beira da represa: nome para o lado de fora
+    textoHalo(L.t, p[0] + dxN, p[1] + 20 * esc + (L.dy ? 6 * esc : 0), '#4b5d66', (L.peq ? 12.5 : 13.5) * esc / FS, '650', ocupados);
+  }
+  desenharCidade(esc, ocupados);
+  const rep = desenharRepresa();
+  desenharLegenda(esc, ocupados);
+  desenharCartoes(esc, ocupados);
+  if (rep) colocar(ocupados, rep.p[0], rep.p[1], ['Chapéu alto', 'pode represar o rio no centro'], '#ff7a1a', '#fff', 12.5,
+    [[0, 56], [-70, 40], [70, 40], [-80, -10], [80, -10], [0, -60]], true);
+}
+
 function desenhar(dt){
+  if (SIMPLES){ desenharSimples(); return; }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#7f9e63'; ctx.fillRect(0, 0, cv.width, cv.height);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
@@ -1257,6 +1617,14 @@ cena.addEventListener('pointermove', e => {
 const soltar = e => { toques.delete(e.pointerId); if (toques.size < 2) pinca = null; if (!toques.size) cena.classList.remove('arrastando'); };
 cena.addEventListener('pointerup', soltar); cena.addEventListener('pointercancel', soltar);
 cena.addEventListener('dblclick', e => { if (e.target.closest('button')) return; const r = cv.getBoundingClientRect(); zoomEm(e.clientX - r.left, e.clientY - r.top, 2); });
+document.querySelectorAll('.visoes button').forEach(b => {
+  b.setAttribute('aria-pressed', String((b.dataset.visao === 'simples') === SIMPLES));
+  b.onclick = () => {
+    if ((b.dataset.visao === 'simples') === SIMPLES) return;
+    try { localStorage.setItem('bacia-visao', b.dataset.visao); } catch {}
+    const u = new URL(location.href); u.searchParams.set('visao', b.dataset.visao); location.href = u.toString();
+  };
+});
 document.querySelectorAll('.zoom button').forEach(b => b.onclick = () => {
   const [x, y] = centroTela();
   if (b.dataset.z === 'in') zoomEm(x, y, 1.6); else if (b.dataset.z === 'out') zoomEm(x, y, 1 / 1.6); else zoomInicial();
@@ -1492,6 +1860,8 @@ function quadro(agora){
   requestAnimationFrame(quadro);
 }
 t = JANELA;
+if (SIMPLES) document.body.classList.add('simples');
+if (TV){ document.body.classList.add('tv', 'sem-painel'); }
 base.gerarLinhas(0, base.nv); base.finalizar(); gerarCidade(); montarRegua(); prepararVista(); atualizarAgua(); atualizarPainel();
 requestAnimationFrame(quadro);
 carregarDados();
