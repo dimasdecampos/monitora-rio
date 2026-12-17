@@ -1668,6 +1668,7 @@ function seguirConta(pts, ultimo, k, chuva) {
   const a = prev.alvos;
   if (!a || a.ref !== prev.ref) return;
   const H = 36e5, t48 = ultimo.x + 48 * H;
+  const orig = pts.map(p => ({ lo: p.lo, md: p.md, hi: p.hi }));
   for (const [c, cm] of [["md", a.provavel], ["hi", a.alto]]) {
     const falta = k * (cm - a.H0) / 100;   // subida da conta, na régua mostrada (m)
     const sobe = Math.max(0, ...pts.filter(p => p.x <= t48).map(p => p[c] - ultimo.y));
@@ -1676,12 +1677,25 @@ function seguirConta(pts, ultimo, k, chuva) {
       for (const p of pts) if (p[c] > ultimo.y) p[c] = ultimo.y + (p[c] - ultimo.y) * (p.x <= t48 ? f : f + (1 - f) * Math.min(1, (p.x - t48) / (24 * H)));
     } else if (falta >= .03) {
       const ate = t => chuva.filter(q => q.x <= t - 6 * H).reduce((s, q) => s + q.y, 0), total = ate(t48);
-      for (const p of pts) {
-        const r = p.x > t48 ? 1 - (p.x - t48) / (24 * H) : total >= 1 ? ate(p.x) / total : (p.x - ultimo.x) / (48 * H);
-        p[c] = Math.max(p[c], ultimo.y + falta * Math.max(0, Math.min(1, r)));
-      }
+      // a subida chega ao pico da conta quando a chuva acaba (no máximo em 48 h); dali em diante a linha volta a
+      // descer: o que faltava no pico (pico da conta − linha original) some em 48 h. Antes era um piso no nível de
+      // agora depois das 48 h: com o rio alto a linha ficava reta para sempre e a faixa descia por baixo dela.
+      const raw = pts.map(p => p[c]), alvo = ultimo.y + falta;
+      const rr = p => p.x > t48 ? 1 : total >= 1 ? Math.min(1, ate(p.x) / total) : (p.x - ultimo.x) / (48 * H);
+      const ip = pts.findIndex(p => p.x <= t48 && rr(p) >= 1), kp = ip >= 0 ? ip : pts.findLastIndex(p => p.x <= t48);
+      const tpk = pts[kp].x, falta0 = Math.max(0, alvo - raw[kp]);
+      pts.forEach((p, j) => {
+        p[c] = p.x <= tpk ? Math.max(raw[j], ultimo.y + falta * Math.max(0, Math.min(1, rr(p))))
+          : raw[j] + falta0 * Math.max(0, 1 - (p.x - tpk) / (48 * H));
+      });
     }
   }
+  // a faixa acompanha o deslocamento da linha provável, com a largura que tinha (antes a borda de cima chegava ao
+  // pico antes da linha e a de baixo ficava no valor original: a faixa ficava toda abaixo da linha)
+  pts.forEach((p, j) => {
+    const o = orig[j], d = p.md - o.md;
+    if (d > 0) { p.hi = Math.max(p.md, Math.min(Math.max(p.hi, p.md + o.hi - o.md), ultimo.y + k * (a.alto - a.H0) / 100)); p.lo = Math.max(p.lo, o.lo + d); }
+  });
   for (const p of pts) { p.hi = Math.max(p.hi, p.md); p.lo = Math.min(p.lo, p.md); }
 }
 // cod: régua da cidade em que a linha é desenhada (padrão: a mostrada no gráfico); cru: sem seguirConta
