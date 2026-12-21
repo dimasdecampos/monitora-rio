@@ -381,6 +381,22 @@
       1.09
     ]
   },
+  "pluviometros": [
+    {
+      "codigo": "pl35509",
+      "fonte": "spaguas",
+      "id_chuva": "35509",
+      "prefixo": "E2-154",
+      "nome": "Catuçaba — Bairro do Pinga (pluviômetro)",
+      "curto": "Bairro do Pinga",
+      "operadora": "SP Águas",
+      "lat": -23.2202,
+      "lon": -45.1442,
+      "atraso_max_horas": 1,
+      "historico_desde": "2025-10",
+      "observacao": "Só chuva, sem régua. Usado no boletim da Defesa Civil. Fica fora da previsão (teste de 14/12/2026)."
+    }
+  ],
   "regioes_chuva": [
     {
       "nome": "Cunha (cabeceiras)",
@@ -414,7 +430,8 @@
       "curto": "Chapéu",
       "estacoes": [
         "sp489",
-        "sp35413"
+        "sp35413",
+        "pl35509"
       ],
       "chegada": "quando cheio, represa o rio"
     }
