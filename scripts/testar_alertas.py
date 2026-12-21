@@ -45,12 +45,18 @@ def mandar(cfg, texto, nivel):
     return chega[0]
 
 
+def reservas(cfg):
+    """Réguas de reserva da cidade (cfg.reserva: um código ou uma lista), na ordem de uso."""
+    r = cfg.get("reserva")
+    return [r] if isinstance(r, str) else list(r or [])
+
+
 def rodada(bacia, P, nivel, minutos=10, reserva_cm=None):
-    """reserva_cm: nível da régua da ANA de reserva (cfg.reserva); por padrão ela está sem resposta."""
+    """reserva_cm: {código: nível} das réguas de reserva (cfg.reserva), cada uma na sua escala; as que faltarem
+    estão sem resposta."""
     relogio[0] += minutos * 60
     niveis[P] = nivel
-    reserva = comum.config(bacia).get("reserva")
-    if reserva: niveis[reserva] = reserva_cm
+    for r in reservas(comum.config(bacia)): niveis[r] = (reserva_cm or {}).get(r)
     enviados.clear()
     falhas = alertas.verificar(bacia, mandar)
     return [f"{t[:1]} {n}" for t, n in enviados], falhas
@@ -101,19 +107,22 @@ for bacia in comum.bacias():
     else:
         print(f"{bacia}: {len(passos)} rodadas simuladas, avisos como esperado")
 
-    # principal parada com a régua da ANA de reserva funcionando: o aviso sai pela ANA convertida, sem "sem dados"
-    reserva, conv = cfg.get("reserva"), (cfg.get("conversoes") or {}).get(cfg.get("reserva"))
-    if reserva and conv and EST[reserva]["fonte"] == "ana":
+    # principal parada: o aviso sai pela primeira reserva que responde (as anteriores da lista também paradas),
+    # convertida, com "estimado pela <reserva>" e sem "sem dados"
+    rs = [r for r in reservas(cfg) if r in (cfg.get("conversoes") or {})]
+    for k, r in enumerate(rs):
+        conv = cfg["conversoes"][r]
         alertas.PASTA_ESTADO = Path(tempfile.mkdtemp(prefix="alertas-teste-"))
         niveis.clear(); niveis.update({c: 10 for c in EST}); forma.clear(); chega[0] = True
-        rodada(bacia, P, at - 50)
-        ana_cm = conv[0] + conv[1] * (at + 6)
-        saiu, _ = rodada(bacia, P, None, 300, reserva_cm=ana_cm)
+        rodada(bacia, P, at - 50, reserva_cm={x: conv_x[0] + conv_x[1] * (at - 50) for x in rs for conv_x in [cfg["conversoes"][x]]})
+        saiu, _ = rodada(bacia, P, None, 300, reserva_cm={r: conv[0] + conv[1] * (at + 6)})   # só esta responde
         textos = " ".join(t for t, _ in enviados)
-        if saiu != ["🔴 atencao"] or "estimado pela régua da ANA" not in textos or "sem dados" in textos:
-            erros += 1; print(f"ERRO {bacia}: principal parada, reserva da ANA: esperava 🔴 atencao pela ANA, saiu {saiu or 'nenhum aviso'}")
+        quem = EST[r].get("curto") or EST[r]["nome"]
+        if saiu != ["🔴 atencao"] or f"estimado pela {quem}" not in textos or "sem dados" in textos:
+            erros += 1; print(f"ERRO {bacia}: principal parada, reserva {k + 1} ({quem}): esperava 🔴 atencao estimado pela {quem}, saiu {saiu or 'nenhum aviso'}")
+            for t, n in enviados: print("     ", n, t.replace("\n", " | "))
         else:
-            print(f"{bacia}: principal parada, aviso pela régua da ANA convertida como esperado")
+            print(f"{bacia}: principal parada, aviso pela reserva {k + 1} ({quem}) convertida como esperado")
 
     # pico e descida: em cota, o rio subiu até um pico 4 h atrás e já baixou 20 cm → "começou a baixar", uma vez só
     pico_cm = al + 40

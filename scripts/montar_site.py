@@ -102,8 +102,11 @@ def conferir(cfg, pasta):
     if cfg.get("id") and cfg["id"] != pasta.name:
         erros.append(f"id '{cfg['id']}' diferente do nome da pasta '{pasta.name}'")
     for campo in ("principal", "reserva", "estacao_padrao"):
-        if cfg.get(campo) and cfg[campo] not in est:
-            erros.append(f"{campo} '{cfg[campo]}' não está em rios[].estacoes")
+        for c in ([cfg[campo]] if isinstance(cfg.get(campo), str) else cfg.get(campo) or []):   # reserva pode ser uma lista
+            if c not in est:
+                erros.append(f"{campo} '{c}' não está em rios[].estacoes")
+            elif campo == "reserva" and c not in cfg.get("conversoes", {}):
+                erros.append(f"reserva '{c}' sem conversão em 'conversoes'")
     for c in cfg.get("reguas_cidade", []):
         if c not in est:
             erros.append(f"régua da cidade '{c}' não está em rios[].estacoes")

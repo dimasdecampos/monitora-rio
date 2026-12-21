@@ -4,12 +4,16 @@
   "cidade": "São Luiz do Paraitinga",
   "titulo": "Rio Paraitinga em São Luiz do Paraitinga",
   "descricao": "Da Serra da Bocaina (Areias), passando por Cunha e Lagoinha, até o centro histórico de São Luiz do Paraitinga.",
-  "_campos": "principal = régua de referência da cidade (avisos, modo TV, o que alaga, estatísticas); reserva = régua usada quando a principal para; reguas_cidade = réguas convertíveis entre si (config.conversoes).",
+  "_campos": "principal = régua de referência da cidade (avisos, modo TV, o que alaga, estatísticas); reserva = régua (ou lista de réguas, na ordem de uso) que completa a principal quando ela para; reguas_cidade = réguas convertíveis entre si (config.conversoes).",
   "principal": "sp664",
-  "reserva": "58040000",
+  "reserva": [
+    "sp35585",
+    "58040000"
+  ],
   "estacao_padrao": "sp664",
   "reguas_cidade": [
     "sp664",
+    "sp35585",
     "58040000",
     "58041000"
   ],
@@ -371,7 +375,11 @@
     }
   ],
   "conversoes": {
-    "_explicacao": "nível na régua X = a + b × nível na Passarela (sp664), em cm",
+    "_explicacao": "nível na régua X = a + b × nível na Passarela (sp664), em cm. sp35585 (Captação/ETA, altitude): ajuste de fev a dez/2026, erro típico 2,6 cm",
+    "sp35585": [
+      73690.3,
+      1.089
+    ],
     "58040000": [
       123.4,
       1.017

@@ -204,18 +204,24 @@ async function serie(e, aoChegar) {
   return out.sort((a, b) => a.t - b.t).filter(p => p.t >= Date.now() - DIAS_MAX * 864e5);
 }
 
-// régua principal parada: completa com a régua da ANA da cidade (cfg.reserva), convertida e acertada pela última
-// leitura dela, com o mesmo prazo e a mesma conta do painel, do modo TV e do card
+// régua principal parada: completa com as réguas de reserva da cidade (cfg.reserva: um código ou uma lista, na ordem de
+// uso), convertidas e acertadas pela última leitura que já temos, com o mesmo prazo e a mesma conta do painel, do modo TV
+// e do card; cada reserva só entra depois da anterior e só é buscada se a anterior também parou
 async function completar(pts, cfg, e) {
-  const r = cfg.rios.flatMap(x => x.estacoes).find(x => x.codigo === cfg.reserva), c = cfg.conversoes?.[cfg.reserva], u = pts.at(-1);
-  if (!c || r?.fonte !== "ana" || (u && Date.now() - u.t <= (e.atraso_max_horas || 1) * 36e5)) return pts;
-  const res = (await serie(r).catch(() => [])).map(p => ({ t: p.t, v: (p.v - c[0]) / c[1] }));
-  let dif = 0;
-  if (u && res.length) {
-    const l = res.reduce((m, x) => Math.abs(x.t - u.t) < Math.abs(m.t - u.t) ? x : m), d = u.v - l.v;
-    if (Math.abs(l.t - u.t) <= 30 * 6e4 && Math.abs(d) <= 50) dif = d;
+  const todas = cfg.rios.flatMap(x => x.estacoes), prazo = (e.atraso_max_horas || 1) * 36e5;
+  for (const cod of [].concat(cfg.reserva || [])) {
+    const r = todas.find(x => x.codigo === cod), c = cfg.conversoes?.[cod], u = pts.at(-1);
+    if (!r || !c) continue;
+    if (u && Date.now() - u.t <= prazo) break;
+    const res = (await serie(r).catch(() => [])).map(p => ({ t: p.t, v: (p.v - c[0]) / c[1] }));
+    let dif = 0;
+    if (u && res.length) {
+      const l = res.reduce((m, x) => Math.abs(x.t - u.t) < Math.abs(m.t - u.t) ? x : m), d = u.v - l.v;
+      if (Math.abs(l.t - u.t) <= 30 * 6e4 && Math.abs(d) <= 50) dif = d;
+    }
+    pts = pts.concat(res.filter(p => !u || p.t > u.t).map(p => ({ t: p.t, v: Math.round(p.v + dif), est: r.curto || r.nome })));
   }
-  return pts.concat(res.filter(p => !u || p.t > u.t).map(p => ({ t: p.t, v: Math.round(p.v + dif), est: true })));
+  return pts;
 }
 
 function grafico(pts, e) {
@@ -279,7 +285,7 @@ function mostrarGrafico(card) {
         const ha = min < 2 ? "agora" : min < 60 ? `há ${min} min` : min < 1440 ? `há ${Math.round(min / 60)} h` : `há ${Math.round(min / 1440)} d`;
         const ref = pts.findLast(q => q.t <= u.t - 3 * 36e5), tx = ref ? (u.v - ref.v) / ((u.t - ref.t) / 36e5) : null;   // cm/h nas últimas ~3 h
         const tend = tx == null || velho ? "" : Math.abs(tx) < 1 ? " · ▬ estável" : tx > 0 ? ` · ▲ subindo ${fmt(tx, 0)} cm/h` : ` · ▼ baixando ${fmt(-tx, 0)} cm/h`;
-        nv.innerHTML = `<b>${fmt(u.v / 100)} m</b><span class="pill"><i></i>${velho ? "leitura atrasada" : nome} · ${esc(e.curto || e.nome)}${u.est ? " (estimado pela ANA)" : ""}</span><span class="quando">${ha}${tend}</span>`;
+        nv.innerHTML = `<b>${fmt(u.v / 100)} m</b><span class="pill"><i></i>${velho ? "leitura atrasada" : nome} · ${esc(e.curto || e.nome)}${u.est ? ` (estimado pela ${esc(u.est)})` : ""}</span><span class="quando">${ha}${tend}</span>`;
         card._pts = pts; card._e = e;
         mostrarGrafico(card);
       };

@@ -568,18 +568,23 @@ def verificar(bacia, mandar):
     for c in codigos:
         if EST[c]["fonte"] == "ana": s[c] = leituras_ana(c, horas=720 if c == P else 14)
 
-    # régua principal parada: completa com a régua da ANA da cidade (cfg.reserva), convertida para a escala da principal
-    via_ana = False
-    r = cfg.get("reserva"); conv = (cfg.get("conversoes") or {}).get(r) if r else None
-    if r and conv and r in EST and EST[r]["fonte"] == "ana":
-        ult_p = s[P][-1][0] if s[P] else None
-        if ult_p is None or datetime.now(timezone.utc) - ult_p > timedelta(hours=EST[P].get("atraso_max_horas", 1)):   # mesmo prazo do painel, do modo TV e do card
-            res = [(t, (v - conv[0]) / conv[1]) for t, v in leituras_ana(r, horas=170 if ult_p is None else 14)]
-            dif = ajuste_reserva(s[P][-1] if s[P] else None, res)
-            novas = [(t, round(v + dif)) for t, v in res if ult_p is None or t > ult_p]
-            if novas:
-                s[P] = s[P] + novas; via_ana = True
-                print(f"{bacia}: {nome(P)} parada; usando a régua da ANA ({r}) convertida até ela voltar.")
+    # régua principal parada: completa com as réguas de reserva da cidade (cfg.reserva: um código ou uma lista, na ordem de
+    # uso, ex. Captação/ETA e depois a ANA), convertidas para a escala da principal; cada uma só entra depois da última
+    # leitura da anterior e só é buscada se a anterior também parou (mesma conta do painel, do modo TV e do card)
+    via = None
+    prazo = timedelta(hours=EST[P].get("atraso_max_horas", 1))   # mesmo prazo do painel, do modo TV e do card
+    for r in [c for c in ([cfg["reserva"]] if isinstance(cfg.get("reserva"), str) else cfg.get("reserva") or [])
+              if c in EST and c in (cfg.get("conversoes") or {})]:
+        ult = s[P][-1] if s[P] else None
+        if ult and datetime.now(timezone.utc) - ult[0] <= prazo: break   # principal (ou a reserva anterior) em dia
+        conv, horas = cfg["conversoes"][r], 170 if ult is None else 14
+        ls = leituras_ana(r, horas=horas) if EST[r]["fonte"] == "ana" else leituras_sibh([EST[r]], horas=horas)[r]
+        res = [(t, (v - conv[0]) / conv[1]) for t, v in ls]
+        dif = ajuste_reserva(ult, res)
+        novas = [(t, round(v + dif)) for t, v in res if ult is None or t > ult[0]]
+        if novas:
+            s[P] = s[P] + novas; via = r
+            print(f"{bacia}: {nome(P)} parada; usando {nome(r)} ({r}) convertida até ela voltar.")
 
     cid = s[P]; cot_p = {k: v for k, v in EST[P].get("cotas_cm", {}).items() if k in dict(COTAS)}
     # 0) régua principal sem dados: avisa (sem isso, quem segue o canal acharia que está tudo calmo)
@@ -610,7 +615,7 @@ def verificar(bacia, mandar):
     estado["sem_dados_rodadas"] = 0
     estado["avisos"].pop("sem-dados", None)   # uma nova queda avisa logo, sem esperar 24 h
     nivel = cid[-1][1]; hora = cid[-1][0].astimezone(BRT).strftime("%H:%M")
-    if via_ana: hora += ", estimado pela régua da ANA"
+    if via: hora += f", estimado pela {EST[via].get('curto') or nome(via)}"
     if estado.get("sem_dados_avisado") and avisar(f"✅ *{rio}: régua voltou a transmitir*\n{nome(P)} em {br(nivel)} m às {hora}.", None, "tecnico"):
         estado.pop("sem_dados_avisado")
     d3 = variacao(cid, 3)

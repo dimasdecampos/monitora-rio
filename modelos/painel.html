@@ -854,6 +854,8 @@ const faixasCidade = (cod = estado.estacao) => !REGUAS_CIDADE.includes(cod) ? []
 // conversão entre réguas da cidade: régua X = a + b × régua principal (config.conversoes)
 const conv = (cod, p) => { const c = config.conversoes?.[cod]; return c ? c[0] + c[1] * p : p; };
 const desconv = (cod, x) => { const c = config.conversoes?.[cod]; return c ? (x - c[0]) / c[1] : x; };
+// réguas que completam a principal quando ela para, na ordem de uso (config.reserva: um código ou uma lista), só as com conversão
+const reservas = () => [].concat(config.reserva || []).filter(r => estacoes[r] && config.conversoes?.[r]);
 const METRICAS = {
   nmax: { nome: "Nível máximo", un: "m", casas: 2 },
   nmed: { nome: "Nível médio", un: "m", casas: 2 },
@@ -1032,24 +1034,31 @@ function ajusteReserva(u, reserva, r) {
   const d = u.nivel - desconv(r, l.nivel);
   return Math.abs(ms(l) - ms(u)) <= 30 * 6e4 && Math.abs(d) <= 50 ? d : 0;
 }
-// régua principal parada: completa com a régua da ANA da cidade (config.reserva) convertida para a escala da principal,
-// até a principal voltar. Os pontos estimados levam `via` (código da régua usada) e saem assim que a principal transmite de novo.
+// régua principal parada: completa com as réguas de reserva da cidade (reservas(), em ordem: ex. Captação/ETA e depois a ANA),
+// convertidas para a escala da principal, até a principal voltar. Cada reserva só entra depois da última leitura da anterior,
+// e a seguinte só é buscada se a anterior também estiver parada. Os pontos estimados levam `via` (código da régua usada)
+// e saem assim que a principal transmite de novo.
 async function completarPelaReserva() {
-  const c = cache[P], est = estacoes[P], r = config.reserva;
-  if (!c || !c.aoVivo || !r || !estacoes[r] || c.reservando) return;
+  const c = cache[P], est = estacoes[P], rs = reservas();
+  if (!c || !c.aoVivo || !rs.length || c.reservando) return;
   const u = comNivel(c.leituras).filter(l => !l.via).at(-1), tinha = c.leituras.filter(l => l.via);
   const parada = !u || Date.now() - ms(u) > (est.atraso_max_horas || 1) * 36e5;
   if (!parada && !tinha.length) return;
   c.reservando = true;
   try {
-    const res = !parada ? [] : comNivel(await buscarLeituras(estacoes[r], 2)), dif = ajusteReserva(u, res, r);
-    const nova = res.filter(l => !u || l.t > u.t)
-      .map(l => ({ t: l.t, nivel: Math.round(desconv(r, l.nivel) + dif), vazao: null, chuva: null, via: r }));
-    if (nova.length === tinha.length && nova.at(-1)?.t === tinha.at(-1)?.t) return;
+    const nova = [], prazo = (est.atraso_max_horas || 1) * 36e5;
+    if (parada) for (const r of rs) {
+      const ult = nova.at(-1) || u;   // acerta cada reserva pela última leitura que já temos (real ou estimada)
+      if (ult && Date.now() - ms(ult) <= prazo) break;   // a reserva anterior está em dia
+      const res = comNivel(await buscarLeituras(estacoes[r], 2).catch(() => [])), dif = ajusteReserva(ult, res, r);
+      nova.push(...res.filter(l => !ult || l.t > ult.t)
+        .map(l => ({ t: l.t, nivel: Math.round(desconv(r, l.nivel) + dif), vazao: null, chuva: null, via: r })));
+    }
+    if (nova.length === tinha.length && nova.at(-1)?.t === tinha.at(-1)?.t && nova.at(-1)?.via === tinha.at(-1)?.via) return;
     c.leituras = [...c.leituras.filter(l => !l.via), ...nova];
     c.dias = diarioCompleto(c);
     redesenharRegua(P);
-  } catch { /* a ANA não respondeu: tenta de novo na próxima atualização */ }
+  } catch { /* nenhuma reserva respondeu: tenta de novo na próxima atualização */ }
   finally { c.reservando = false; }
 }
 function redesenharRegua(cod) {
@@ -1107,7 +1116,7 @@ function desenharHero() {
   document.documentElement.style.setProperty("--cor-status", tok(pendente ? "--neutro" : st.cor));
   $("#hRot").innerHTML = pendente
     ? (c.erroVivo ? `<span class="aviso-atraso">⚠ Fonte ao vivo sem resposta · leitura salva ${ha(horas)}</span>` : `<span class="buscando">Buscando a leitura ao vivo… · salva ${ha(horas)}</span>`)
-    : u.via ? `Agora · ${new Date(ms(u)).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · <span title="A ${est.nome} está sem transmitir; valor calculado a partir da ${estacoes[u.via].nome}">estimado pela régua da ANA</span>`
+    : u.via ? `Agora · ${new Date(ms(u)).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · <span title="A ${est.nome} está sem transmitir; valor calculado a partir da ${estacoes[u.via].nome}">estimado pela ${apelido(u.via)}</span>`
     : atrasada ? `<span class="aviso-atraso">⚠ Última leitura ${ha(horas)}</span>` : `Agora · ${new Date(ms(u)).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · ${est.operadora}`;
   $("#hStatus").innerHTML = `<i style="background:${tok(st.cor)}"></i>${st.nome}`;
   $("#hNum").innerHTML = `${fmt(u.nivel / 100, 2)}<small>m</small>`;
@@ -2488,9 +2497,15 @@ async function calcularReferencia(ler, noPrazo) {
     noPrazo(chuvaDoPluviometro(), null), gat ? ler(gat.estacao) : [],
     ...(pm.rio_acima ? [ler(pm.rio_acima.estacao), ler(pm.rio_acima.cunha)] : [])]);
   const u = pas.at(-1);
-  if ((!u || Date.now() - ms(u) > 3 * 36e5) && config.reserva) {   // reserva: outra régua da cidade, convertida
-    const res = comNivel(await ler(config.reserva)), ana = res.at(-1);
-    if (ana && (!u || ms(ana) > ms(u))) return { H0: desconv(config.reserva, ana.nivel) + ajusteReserva(u, res, config.reserva), t: ms(ana), fonte: `${apelido(config.reserva)} convertida`, versao: "A" };
+  if ((!u || Date.now() - ms(u) > 3 * 36e5) && reservas().length) {   // reserva: outra régua da cidade, convertida
+    // a primeira da lista com leitura nas últimas 3 h; se nenhuma estiver em dia, a de leitura mais recente
+    let m = null;
+    for (const r of reservas()) {
+      const res = comNivel(await ler(r)), ul = res.at(-1);
+      if (!ul || (u && ms(ul) <= ms(u))) continue;
+      if (!m || (Date.now() - ms(m.ul) > 3 * 36e5 && ms(ul) > ms(m.ul))) m = { r, res, ul };
+    }
+    if (m) return { H0: desconv(m.r, m.ul.nivel) + ajusteReserva(u, m.res, m.r), t: ms(m.ul), fonte: `${apelido(m.r)} convertida`, versao: "A" };
     if (!u) return null;
   }
   if (!u) return null;
@@ -2750,7 +2765,7 @@ async function desenharRioAcima() {
     return `<li class="no${r.cidade ? " cidade" : ""}${e.codigo === estado.estacao ? " sel" : ""}" data-cod="${e.codigo}">
       <span class="bolinha" style="background:${tok(st && !some ? st.cor : "--neutro")}"></span>
       <div><strong>${e.nome}${st && !some ? `<span class="mini-pill" style="background:${tok(st.cor)};${st.cor === "--atencao" ? "color:#0b0b0b" : ""}">${st.nome}</span>` : ""}</strong>
-        <small>${onde}${some ? ` · ⚠ sem leitura ${ha((Date.now() - ms(u)) / 36e5)}` : u ? ` · ${velho ? "⚠ " : ""}${new Date(ms(u)).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${u.via ? " · estimado pela ANA" : ""}` : " · sem leitura"}</small></div>
+        <small>${onde}${some ? ` · ⚠ sem leitura ${ha((Date.now() - ms(u)) / 36e5)}` : u ? ` · ${velho ? "⚠ " : ""}${new Date(ms(u)).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}${u.via ? ` · estimado pela ${apelido(u.via)}` : ""}` : " · sem leitura"}</small></div>
       ${miniGrafico(r.ls)}
       <div class="num"><b>${u && !some ? fmt(u.nivel / 100, 2) + " m" : "—"}</b><span class="${cls}">${dif == null ? "" : `${seta} ${Math.round(dif) > 0 ? "+" : ""}${fmt(Math.round(dif) || 0, 0)} cm/3h`}</span></div>
     </li>`;
@@ -3003,7 +3018,7 @@ async function desenharMemoria() {
 const fontes = { ana: null, ana_quando: 0, hist: null };
 async function desenharFontes() {
   // réguas de referência de cada rede: a principal, a reserva ou a primeira da bacia
-  const todas = Object.values(estacoes), daRede = f => [P, config.reserva].map(c => estacoes[c]).find(e => e?.fonte === f) || todas.find(e => e.fonte === f);
+  const todas = Object.values(estacoes), daRede = f => [P, ...reservas()].map(c => estacoes[c]).find(e => e?.fonte === f) || todas.find(e => e.fonte === f);
   const refAna = daRede("ana"), refSp = daRede("spaguas");
   if (refAna && Date.now() - fontes.ana_quando > 10 * 60e3) {
     fontes.ana_quando = Date.now();   // marca antes de buscar: o cartão é redesenhado por várias rotinas ao mesmo tempo

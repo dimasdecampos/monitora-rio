@@ -268,17 +268,24 @@ async function montar() {
   // mesmos cortes do painel: nível negativo e salto de mais de 3 m em poucas horas são defeito
   const limpar = s => s.filter(l => l.v >= 0).reduce((a, l) => { const b = a.at(-1); if (!(b && Math.abs(l.v - b.v) > 300 && l.t - b.t <= 6 * H)) a.push(l); return a; }, []);
   let serie = limpar(niveis[P.id_nivel] || []), estimado = false;
-  if (!serie.length || Date.now() - serie.at(-1).t > H) {   // Passarela parada: completa com a régua da ANA convertida
-    const [a, b] = cfg.conversoes[cfg.reserva], ult = serie.at(-1)?.t ?? 0;
-    const res = (await ana(cfg.reserva).catch(() => [])).map(l => ({ t: l.t, v: (l.v - a) / b }));
-    // acerta a ANA pela última leitura da Passarela (igual a ajusteReserva no painel), para a troca não criar degrau
-    let dif = 0;
-    if (serie.length && res.length) {
-      const l = res.reduce((m, x) => Math.abs(x.t - ult) < Math.abs(m.t - ult) ? x : m), d = serie.at(-1).v - l.v;
-      if (Math.abs(l.t - ult) <= H / 2 && Math.abs(d) <= 50) dif = d;
+  // Passarela parada: completa com as réguas de reserva (cfg.reserva: um código ou uma lista, na ordem de uso, ex.
+  // Captação/ETA e depois a ANA), convertidas; cada uma só entra depois da anterior e só se a anterior também parou
+  if (!serie.length || Date.now() - serie.at(-1).t > H) {
+    for (const r of [].concat(cfg.reserva || []).filter(r => cfg.conversoes?.[r])) {
+      const ult = serie.at(-1); if (ult && Date.now() - ult.t <= H) break;   // a reserva anterior está em dia
+      const e = est.find(x => x.codigo === r), [a, b] = cfg.conversoes[r];
+      if (!e) continue;
+      const bruto = e.fonte === "ana" ? await ana(r).catch(() => []) : limpar(niveis[e.id_nivel] || []);
+      const res = bruto.map(l => ({ t: l.t, v: (l.v - a) / b }));
+      // acerta pela última leitura que já temos (igual a ajusteReserva no painel), para a troca não criar degrau
+      let dif = 0;
+      if (ult && res.length) {
+        const l = res.reduce((m, x) => Math.abs(x.t - ult.t) < Math.abs(m.t - ult.t) ? x : m), d = ult.v - l.v;
+        if (Math.abs(l.t - ult.t) <= H / 2 && Math.abs(d) <= 50) dif = d;
+      }
+      const novas = res.filter(l => !ult || l.t > ult.t).map(l => ({ t: l.t, v: Math.round(l.v + dif) }));
+      if (novas.length) { serie = serie.concat(novas); estimado = e.curto || e.nome; }
     }
-    const novas = res.filter(l => l.t > ult).map(l => ({ t: l.t, v: Math.round(l.v + dif) }));
-    if (novas.length) { serie = serie.concat(novas); estimado = true; }
   }
   if (!serie.length) throw new Error("sem leitura do nível");
   const u = serie.at(-1), velha = Date.now() - u.t > 2 * H, fx = faixaDe(u.v, P.cotas_cm), tend = tendencia(serie);
@@ -308,7 +315,7 @@ async function montar() {
         ${tend ? `<div class="tend selo ${tend.seta === "▬" ? "liso" : velha ? "" : "cheia"}" style="--c:${velha ? "var(--neutro)" : corTend(tend)}">${tend.seta} ${tend.nome} · ${tend.txt}</div>` : ""}
       </div>
     </div>
-    <p class="nota">Régua da Passarela (centro) · leitura de ${dia(u.t)} às ${hora(u.t)}${estimado ? " · <b>estimado pela régua da ANA</b>" : ""}</p>
+    <p class="nota">Régua da Passarela (centro) · leitura de ${dia(u.t)} às ${hora(u.t)}${estimado ? ` · <b>estimado pela ${estimado}</b>` : ""}</p>
     </section>
     <section class="bloco"><h2>Nível do rio nas últimas 72 horas</h2>
     ${grafico(serie.filter(l => l.t >= ini), P.cotas_cm, alaga, ini, fim)}</section>
