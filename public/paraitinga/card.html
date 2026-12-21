@@ -13,6 +13,9 @@
   body { width: 1080px; height: 1350px; overflow: hidden; background: var(--plano); color: var(--tinta);
     font-family: system-ui, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; }
   main { height: 1350px; display: flex; flex-direction: column; gap: 14px; padding: 22px 40px 16px; }
+  /* aberto direto no computador (fora do post.html e do robô): rola a página quando a janela é mais baixa que o card,
+     e o card fica no meio da tela larga. Dentro do post e para o robô continua travado em 1080×1350 */
+  html.solto body { overflow: visible; margin: 0 auto; }
   header { display: flex; align-items: center; gap: 18px; padding: 0 4px; }
   .gota { width: 68px; height: 68px; border-radius: 19px; background: var(--acento); color: #fff; display: grid; place-items: center; flex: none; }
   .gota svg { width: 34px; height: 39px; }
@@ -127,12 +130,18 @@
 <main id="card"><p class="nota">Carregando…</p></main>
 <script src="imagem-card.js"></script>
 <script>
+if (window === top && !navigator.webdriver) document.documentElement.classList.add("solto");
 const botaoPartilhar = window !== top || navigator.webdriver ? "" :
   '<button type="button" class="partilhar" title="Compartilhar" aria-label="Compartilhar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg></button>';
 const SIBH = "https://cth.daee.sp.gov.br/sibh/api/v2/measurements";
 const ANA = "https://telemetriaws1.ana.gov.br/ServiceANA.asmx/DadosHidrometeorologicos";
 const FAIXAS = [["extravasamento", "Transbordamento", "#b80f17"], ["emergencia", "Emergência", "#d03b3b"], ["alerta", "Alerta", "#ec835a"], ["atencao", "Atenção", "#fab219"]];
 const HORAS_GRAFICO = 72, H = 36e5, estreito = matchMedia("(max-width: 1079px)");
+// card.html?chuva=1: o gráfico ganha, embaixo do nível, a chuva medida por dia (barras empilhadas por região de chuva,
+// cada uma dividida pelo número de regiões: a barra é a média da bacia) e a linha da chuva acumulada
+const CHUVA = new URLSearchParams(location.search).get("chuva") === "1";
+// cores das regiões de chuva, na ordem de config.regioes_chuva: as mesmas do site
+const CORES_REGIAO = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100"];
 const fmt = (v, c = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: c, maximumFractionDigits: c });
 const hora = t => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const dia = t => new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
@@ -173,9 +182,12 @@ function tendencia(s) {
   return { d, seta: d >= 5 ? "▲" : d <= -5 ? "▼" : "▬", nome: d >= 5 ? "Subindo" : d <= -5 ? "Baixando" : "Estável", txt: `${d > 0 ? "+" : ""}${d} cm em 3 h` };
 }
 
-function grafico(serie, cotas, alaga, ini, fim) {
+function grafico(serie, cotas, alaga, ini, fim, chuvaHora = null) {
   const cel = estreito.matches, quadro = document.querySelector("#card"), css = getComputedStyle(quadro);
-  const L = cel ? quadro.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - 26 : 974, E = cel ? 40 : 78, hN = cel ? 340 : 432;
+  // com a chuva, o nível encolhe para a faixa da chuva (hC) e a legenda das regiões (pe) caberem no mesmo post
+  const L = cel ? quadro.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - 26 : 974, E = cel ? 40 : 78;
+  const hN = chuvaHora ? (cel ? 260 : 330) : cel ? 340 : 432, hC = cel ? 100 : 110, topoC = hN + (cel ? 20 : 24), pe = cel ? 64 : 76;
+  const base = chuvaHora ? topoC + hC : hN;   // pé do gráfico, onde fica o nome dos dias
   // celular estreito: os nomes das linhas vão para dentro do gráfico, em cima de cada linha, e a curva fica com a largura toda
   const dentro = cel && L < 520, D = dentro ? 14 : cel ? 130 : 250;
   // o nome vai na ponta (esquerda ou direita) em que a curva passa mais longe da linha, para não ficar em cima dela
@@ -239,17 +251,52 @@ function grafico(serie, cotas, alaga, ini, fim) {
   // eixo do tempo: o nome de cada dia no meio do trecho daquele dia, e uma linha fina na virada, atrás de tudo
   const dias = [];
   for (let a = ini; a < fim;) { const v = new Date(a); v.setHours(24, 0, 0, 0); const b = Math.min(fim, +v); dias.push({ a, b }); a = b; }
+  if (chuvaHora) s += graficoChuva(chuvaHora, dias, { x, L, E, D, cel, dentro, base, hC, pe, ini });
   let sep = "";
   dias.forEach((d, i) => {
     const xa = x(d.a), xb = x(d.b);
-    if (i) sep += `<line x1="${xa}" x2="${xa}" y1="0" y2="${hN + 8}" stroke="var(--linha)" stroke-width="1.5"/>`;
+    if (i) sep += `<line x1="${xa}" x2="${xa}" y1="0" y2="${base + 8}" stroke="var(--linha)" stroke-width="1.5"/>`;
     // trecho curto nas pontas (dia que mal começou): o nome encosta na linha da virada e avança para fora
     const cabe = xb - xa >= (cel ? 40 : 70), ultimo = i === dias.length - 1;
     const [xt, anc] = cabe ? [(xa + xb) / 2, "middle"] : ultimo ? [xa + 6, "start"] : i === 0 ? [xb - 6, "end"] : [0, ""];
-    if (anc) s += `<text x="${xt.toFixed(1)}" y="${hN + 30}" text-anchor="${anc}" style="fill:var(--tinta-2)">${dia(d.a)}</text>`;
+    if (anc) s += `<text x="${xt.toFixed(1)}" y="${base + 30}" text-anchor="${anc}" style="fill:var(--tinta-2)">${dia(d.a)}</text>`;
   });
   s = sep + s;
-  return `<svg viewBox="0 0 ${L} ${hN + 40}" role="img" aria-label="Nível do rio nas últimas 72 horas">${s}</svg>`;
+  return `<svg viewBox="0 0 ${L} ${chuvaHora ? base + pe : hN + 40}" role="img" aria-label="${chuvaHora ? "Nível e chuva acumulada" : "Nível do rio"} nas últimas 72 horas">${s}</svg>`;
+}
+// faixa da chuva embaixo do nível (card.html?chuva=1): barras por dia empilhadas por região, linha do acumulado
+// (média da bacia) e, no pé, o total de cada região com a cor dela
+function graficoChuva(chuvaHora, dias, { x, L, E, D, cel, dentro, base, hC, pe, ini }) {
+  const n = chuvaHora.length, tempos = [ini, ...chuvaHora[0].mm.map((_, i) => ini + (i + 1) * H)];
+  const total = [0]; chuvaHora[0].mm.forEach((_, i) => total.push(total.at(-1) + chuvaHora.reduce((a, r) => a + r.mm[i], 0) / n));
+  const soma = total.at(-1), maxC = Math.max(10, soma * 1.25), yc = v => base - v / maxC * (hC - 6);
+  let s = "";
+  for (const d of dias) {
+    const i0 = Math.round((d.a - ini) / H), i1 = Math.round((d.b - ini) / H);
+    const partes = chuvaHora.map(r => r.mm.slice(i0, i1).reduce((t, v) => t + v, 0) / n), sd = partes.reduce((t, v) => t + v, 0);
+    const x0 = x(d.a) + 3, x1 = x(d.b) - 3; if (x1 - x0 < 4) continue;
+    let acc = 0;
+    partes.forEach((v, k) => {
+      if (v <= 0) return;
+      const y1 = yc(acc), y0 = yc(acc + v); acc += v;
+      s += `<rect x="${x0.toFixed(1)}" y="${y0.toFixed(1)}" width="${(x1 - x0).toFixed(1)}" height="${Math.max(1, y1 - y0).toFixed(1)}" fill="${CORES_REGIAO[k]}" stroke="var(--fundo)" stroke-width="2"/>`;
+    });
+    if (sd >= .5) s += `<text x="${((x0 + x1) / 2).toFixed(1)}" y="${(yc(sd) - 7).toFixed(1)}" text-anchor="middle" style="fill:var(--tinta-2)">${fmt(sd, 0)} mm</text>`;
+  }
+  const caminho = `M${tempos.map((t, i) => `${x(t).toFixed(1)} ${yc(total[i]).toFixed(1)}`).join("L")}`;
+  s += `<path d="${caminho}" fill="none" stroke="var(--fundo)" stroke-width="7" stroke-linejoin="round"/>` +
+    `<path d="${caminho}" fill="none" stroke="var(--tinta)" stroke-width="${cel ? 3 : 4}" stroke-linejoin="round"/>` +
+    `<circle cx="${x(tempos.at(-1))}" cy="${yc(soma)}" r="${cel ? 5 : 7}" fill="var(--tinta)"/>` +
+    `<line x1="${E}" x2="${L - D}" y1="${base}" y2="${base}" stroke="var(--linha)" stroke-width="2"/>` +
+    `<text x="0" y="${base}">0 mm</text>`;
+  // acumulado: ao lado da ponta da linha, na coluna dos nomes; no celular estreito, por cima da ponta
+  s += dentro
+    ? `<text x="${L - D - 4}" y="${yc(soma) - 10}" text-anchor="end" style="fill:var(--tinta);font-weight:700;font-size:13px;paint-order:stroke;stroke:var(--fundo);stroke-width:4px">acumulado ${fmt(soma, 0)} mm</text>`
+    : `<text x="${L - D + 14}" y="${yc(soma) - (cel ? 6 : 12)}" style="fill:var(--tinta-2)">acumulado</text>` +
+      `<text x="${L - D + 14}" y="${yc(soma) + (cel ? 12 : 22)}" style="fill:var(--tinta);font-weight:700">${fmt(soma, 0)} mm</text>`;
+  // total de cada região, com a cor dela, numa linha só embaixo do gráfico (no celular estreito, sem repetir o "mm")
+  const itens = chuvaHora.map((r, k) => `<tspan dx="${k ? (dentro ? 7 : 20) : 0}" style="fill:${CORES_REGIAO[k]}">■${dentro ? "" : " "}</tspan><tspan style="fill:var(--tinta-2)">${r.nome} </tspan><tspan style="fill:var(--tinta);font-weight:700">${fmt(r.mm.reduce((a, v) => a + v, 0), 0)}${dentro && k < n - 1 ? "" : " mm"}</tspan>`);
+  return s + `<text x="0" y="${base + pe - 8}"${dentro ? ' style="font-size:11.5px"' : ""}>${itens.join("")}</text>`;
 }
 
 async function montar() {
@@ -264,7 +311,8 @@ async function montar() {
   const impactos = cfg.impactos ? await fetch(cfg.impactos).then(r => r.json()).catch(() => null) : null;
   const alaga = (impactos?.niveis || []).filter(n => n.tipo === "registro" && n.cm > P.cotas_cm.extravasamento)
     .map(n => ({ cm: n.cm, nome: n.titulo.replace("Água na ", "").replace(" do rio", "").replace(" alagadas", "") }));
-  const niveis = await sibh(todas.map(e => e.id_nivel), HORAS_GRAFICO + 7);
+  const [niveis, chuvas] = await Promise.all([sibh(todas.map(e => e.id_nivel), HORAS_GRAFICO + 7),
+    CHUVA ? sibh(est.concat(cfg.pluviometros || []).map(e => e.id_chuva).filter(Boolean), HORAS_GRAFICO + 1) : {}]);
   // mesmos cortes do painel: nível negativo e salto de mais de 3 m em poucas horas são defeito
   const limpar = s => s.filter(l => l.v >= 0).reduce((a, l) => { const b = a.at(-1); if (!(b && Math.abs(l.v - b.v) > 300 && l.t - b.t <= 6 * H)) a.push(l); return a; }, []);
   let serie = limpar(niveis[P.id_nivel] || []), estimado = false;
@@ -293,6 +341,19 @@ async function montar() {
   const cheia = !velha && fx?.[0] !== "atencao";   // fundo cheio; a atenção (amarela) fica clara, para dar leitura
 
   const fim = Date.now(), ini = fim - HORAS_GRAFICO * H;
+  // chuva de cada hora por região (média dos pluviômetros da região que mandaram dado). Na SP Águas a leitura das
+  // 10h10 é a chuva das 10h00 às 10h10, então a hora das 10h às 11h soma as leituras de 10h10 a 11h00
+  let chuvaHora = null;
+  if (CHUVA && cfg.regioes_chuva?.length) {
+    const todasCh = est.concat(cfg.pluviometros || []), media = v => v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0;
+    chuvaHora = cfg.regioes_chuva.map(r => {
+      const ids = r.estacoes.map(c => todasCh.find(e => e.codigo === c)?.id_chuva).filter(i => i && chuvas[i]);
+      return { nome: r.curto, mm: Array.from({ length: HORAS_GRAFICO }, (_, i) => {
+        const a = ini + i * H;
+        return media(ids.map(id => chuvas[id].filter(l => l.t > a && l.t <= a + H && l.v >= 0 && l.v <= 50).reduce((t, l) => t + l.v, 0)));
+      }) };
+    });
+  }
 
   const linha = e => {
     const s = limpar(niveis[e.id_nivel] || []), l = s.at(-1), nome = e.curto || e.nome;
@@ -317,8 +378,8 @@ async function montar() {
     </div>
     <p class="nota">Régua da Passarela (centro) · leitura de ${dia(u.t)} às ${hora(u.t)}${estimado ? ` · <b>estimado pela ${estimado}</b>` : ""}</p>
     </section>
-    <section class="bloco"><h2>Nível do rio nas últimas 72 horas</h2>
-    ${grafico(serie.filter(l => l.t >= ini), P.cotas_cm, alaga, ini, fim)}</section>
+    <section class="bloco"><h2>${chuvaHora ? "Nível e chuva" : "Nível do rio"} nas últimas 72 horas</h2>
+    ${grafico(serie.filter(l => l.t >= ini), P.cotas_cm, alaga, ini, fim, chuvaHora)}</section>
     <section class="bloco"><h2>Demais réguas da bacia</h2>
     <table><thead><tr><th>Régua</th><th>Tendência</th><th>Nível</th><th>Situação</th></tr></thead><tbody>${outras.map(linha).join("")}</tbody></table></section>
     <footer><a href="./">rio.slparaitinga.com</a><span>Em caso de risco, Defesa Civil: 199</span></footer>`;
@@ -328,14 +389,14 @@ async function montar() {
 let prontoImagem = {};
 if (botaoPartilhar) {
   const copia = document.createElement("iframe");
-  copia.src = location.pathname; copia.tabIndex = -1; copia.setAttribute("aria-hidden", "true");
+  copia.src = location.pathname + location.search; copia.tabIndex = -1; copia.setAttribute("aria-hidden", "true");
   copia.style.cssText = "position:fixed;left:-20000px;top:0;width:1080px;height:1350px;border:0;pointer-events:none";
   prontoImagem = prepararImagemDoCard(copia);
   document.body.append(copia);
 }
 document.addEventListener("click", async e => {
   const b = e.target.closest(".partilhar"); if (!b) return;
-  const url = location.origin + location.pathname;
+  const url = location.origin + location.pathname + location.search;   // mantém o ?chuva=1
   try {
     if (prontoImagem.imagem) { const t = await mandarImagem(prontoImagem.imagem); if (t) { b.title = t; alert(t); } return; }
     if (navigator.share) return await navigator.share({ title: "Rio Paraitinga agora", url });

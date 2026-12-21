@@ -25,7 +25,7 @@
 </style>
 </head>
 <body>
-<iframe src="card.html" title="Card do Rio Paraitinga"></iframe>
+<iframe title="Card do Rio Paraitinga"></iframe>
 <button type="button" title="Compartilhar" aria-label="Compartilhar" hidden>
   <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
     <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/>
@@ -36,10 +36,11 @@
 <script>
 const b = document.querySelector("button"), aviso = document.querySelector("output");
 const f = document.querySelector("iframe");
+f.src = "card.html" + location.search;   // post.html?chuva=1 mostra o card com a chuva
 const avisar = t => { if (!t) return; aviso.textContent = t; setTimeout(() => aviso.textContent = "", 2500); };
 const pronto = navigator.webdriver ? {} : prepararImagemDoCard(f);   // o robô de postagens não precisa da imagem
 b.onclick = async () => {
-  const url = location.origin + location.pathname;
+  const url = location.origin + location.pathname + location.search;
   try {
     if (pronto.imagem) return avisar(await mandarImagem(pronto.imagem));
     if (navigator.share) return await navigator.share({ title: "Rio Paraitinga agora", url });
