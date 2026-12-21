@@ -612,7 +612,8 @@ let redim; addEventListener("resize", () => { clearTimeout(redim); redim = setTi
   for (const e of [...(config.pluviometros || []), ...(config.pontos_chuva || [])]) if (e.codigo) estacoes[e.codigo] = e;
   P = config.principal;
   // rio acima: réguas do rio principal, da mais longe para a mais perto (afluentes ficam de fora)
-  ACIMA = Object.values(estacoes).filter(e => e.rio_acima && !e.rio_acima.afluente && e.fonte === "spaguas")
+  // na_cidade (Captação/ETA): fica fora, senão ocupa o lugar de uma régua rio acima de verdade
+  ACIMA = Object.values(estacoes).filter(e => e.rio_acima && !e.rio_acima.afluente && !e.rio_acima.na_cidade && e.fonte === "spaguas")
     .sort((a, b) => a.rio_acima.ordem - b.rio_acima.ordem).map(e => e.codigo).slice(-4);
   const e = estacoes[P];
   document.title = `${config.rio} · TV`;

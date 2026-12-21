@@ -171,6 +171,29 @@
           "curto": "régua da CESP"
         },
         {
+          "codigo": "sp35585",
+          "fonte": "spaguas",
+          "id_nivel": "35585",
+          "id_chuva": "35584",
+          "prefixo": "1100",
+          "nome": "São Luiz do Paraitinga — Captação / ETA",
+          "operadora": "Sabesp",
+          "lat": -23.2192,
+          "lon": -45.302,
+          "atraso_max_horas": 1,
+          "historico_desde": "2026-02",
+          "observacao": "Posto da Sabesp na captação da ETA, cerca de 1 km rio acima da Passarela. O nível é a altitude da água (m), não a altura numa régua; a única cota cadastrada no SIBH é a de extravasamento (740,86 m). É o posto usado no boletim da Defesa Civil.",
+          "zero_cm": 73700,
+          "rio_acima": {
+            "ordem": 5,
+            "na_cidade": true
+          },
+          "cotas_cm": {
+            "extravasamento": 74086
+          },
+          "curto": "Captação / ETA"
+        },
+        {
           "codigo": "sp35388",
           "fonte": "spaguas",
           "id_nivel": "35388",

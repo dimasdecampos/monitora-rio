@@ -1126,20 +1126,22 @@ function desenharHero() {
   const cotas = cotasDe(est), passou = cotas.length > 0 && u.nivel >= cotas[0].cm, faixas = passou ? faixasCidade() : [];
   const prox = faixas.find(f => f.cm > u.nivel);
   const cl = [...faixas.filter(f => f.cm <= u.nivel || f === prox).reverse(), ...cotas];   // da mais alta para a mais baixa
-  const topo = Math.max((cl[0]?.cm ?? u.nivel) * (faixas.length ? 1.06 : 1.2), u.nivel * 1.05);
-  $("#mAgua").style.width = Math.min(100, u.nivel / topo * 100) + "%";
+  // posto que mede altitude da água (config zero_cm, ex.: Captação/ETA) começa a escala no zero_cm, não no 0
+  const z = est.zero_cm || 0, pos = cm => (cm - z) / (topo - z) * 100;
+  const topo = z + Math.max(((cl[0]?.cm ?? u.nivel) - z) * (faixas.length ? 1.06 : 1.2), (u.nivel - z) * 1.05);
+  $("#mAgua").style.width = Math.max(0, Math.min(100, pos(u.nivel))) + "%";
   $("#mAgua").style.background = `linear-gradient(90deg, color-mix(in srgb, ${tok("--acento")} 45%, transparent), ${tok("--acento")})`;
   $("#medidor .trilho").querySelectorAll(".marca").forEach(m => m.remove());
   for (const n of cl) {
     const m = document.createElement("span"); m.className = "marca";
-    m.style.left = n.cm / topo * 100 + "%"; m.style.background = tok(n.cor); m.title = `${n.nome}: ${fmt(n.cm / 100, 2)} m`;
+    m.style.left = pos(n.cm) + "%"; m.style.background = tok(n.cor); m.title = `${n.nome}: ${fmt(n.cm / 100, 2)} m`;
     $("#medidor .trilho").appendChild(m);
   }
   // com as faixas a escala aperta: número que encostaria no de cima não aparece (a marca continua)
   let ultimo = Infinity;
-  const numeros = cl.filter(n => { const cabe = !faixas.length || (ultimo - n.cm) / topo >= .065; if (cabe) ultimo = n.cm; return cabe; });
-  $("#mEscala").innerHTML = `<span style="left:0;transform:none">0</span>` +
-    numeros.reverse().map(n => `<span style="left:${n.cm / topo * 100}%">${fmt(n.cm / 100, 1)}</span>`).join("");
+  const numeros = cl.filter(n => { const cabe = !faixas.length || (ultimo - n.cm) / (topo - z) >= .065; if (cabe) ultimo = n.cm; return cabe; });
+  $("#mEscala").innerHTML = `<span style="left:0;transform:none">${fmt(z / 100, z ? 1 : 0)}</span>` +
+    numeros.reverse().map(n => `<span style="left:${pos(n.cm)}%">${fmt(n.cm / 100, 1)}</span>`).join("");
 
   $("#hProx").hidden = !prox;
   if (prox) $("#hProx").innerHTML = `<i style="background:${tok(prox.cor)}"></i>Próxima referência: <strong>${prox.nome}</strong>, ${fmt(prox.cm / 100, 2)} m (${atrasada ? "faltavam" : "faltam"} ${fmt((prox.cm - u.nivel) / 100, 2)} m)`;
@@ -2184,15 +2186,16 @@ function atualizarLeitura() {
 function desenharLinhas() {
   const cl = cotasDe(), { lista } = temporadas();
   const comPico = lista.filter(t => t.pico).reverse();
-  const topo = Math.max((cl[0]?.cm ?? 0) * 1.15, ...comPico.map(t => t.pico.nmax));
+  const z = estacoes[estado.estacao].zero_cm || 0, pos = cm => Math.max(0, (cm - z) / (topo - z) * 100);   // zero_cm: ver medidor
+  const topo = z + Math.max(((cl[0]?.cm ?? z) - z) * 1.15, ...comPico.map(t => t.pico.nmax - z));
   $("#linhas").innerHTML = comPico.map(t => {
     const cor = estado.destaques.get(t.s), dias = {};
     for (const r of t.dias) { if (!r || r.nmax == null) continue; const n = cl.find(n => r.nmax >= n.cm); if (n) dias[n.chave] = (dias[n.chave] || 0) + 1; }
     const total = Object.values(dias).reduce((s, x) => s + x, 0);
     return `<button class="linha" data-s="${t.s}" aria-pressed="${!!cor}">
       <span class="ano-n">${rotulo(t.s)}${t.atual ? "<em>atual</em>" : t.parcial ? "<em>parcial</em>" : ""}</span>
-      <span class="trilho"><span class="enche" style="width:${t.pico.nmax / topo * 100}%;${cor ? `background:${tok(cor)}` : ""}"></span>
-        ${cl.map(n => `<span class="marca" style="left:${n.cm / topo * 100}%;background:${tok(n.cor)}"></span>`).join("")}</span>
+      <span class="trilho"><span class="enche" style="width:${pos(t.pico.nmax)}%;${cor ? `background:${tok(cor)}` : ""}"></span>
+        ${cl.map(n => `<span class="marca" style="left:${pos(n.cm)}%;background:${tok(n.cor)}"></span>`).join("")}</span>
       <span class="val">${fmt(t.pico.nmax / 100, 2)} m</span>
       <span class="det"><span>${dataCurta(t.pico.d)}</span>${total ? `<span class="dias">${cl.slice().reverse().filter(n => dias[n.chave]).map(n => `<span><i style="background:${tok(n.cor)}"></i>${dias[n.chave]} d</span>`).join("")}</span>` : `<span>${cl.length ? `nenhum dia acima da ${cl.at(-1).nome.toLowerCase()}` : "sem cotas cadastradas"}</span>`}</span>
     </button>`;
@@ -2741,7 +2744,7 @@ async function desenharRioAcima() {
     const { e, u, dif, st } = r;
     const cls = dif == null ? "" : dif >= 5 ? "sobe" : dif <= -5 ? "desce" : "";
     const seta = cls === "sobe" ? "▲" : cls === "desce" ? "▼" : "▬";
-    const onde = r.cidade ? "cidade" : e.rio_acima?.horas_ate_cidade ? `~${e.rio_acima.horas_ate_cidade} h até a cidade` : "afluente";
+    const onde = r.cidade ? "cidade" : e.rio_acima?.na_cidade ? "na cidade" : e.rio_acima?.horas_ate_cidade ? `~${e.rio_acima.horas_ate_cidade} h até a cidade` : "afluente";
     const velho = u && Date.now() - ms(u) > 2 * 36e5;
     const some = velho && !r.cidade;   // régua rio acima parada: não mostra o valor antigo (igual ao modo TV e ao card)
     return `<li class="no${r.cidade ? " cidade" : ""}${e.codigo === estado.estacao ? " sel" : ""}" data-cod="${e.codigo}">
@@ -2757,11 +2760,13 @@ async function desenharRioAcima() {
   $("#rAflRot").hidden = !afl.length;
 
   // resumo: a água está subindo em algum ponto rio acima?
-  const subindo = trecho.filter(r => !r.cidade && r.dif != null && r.dif >= 10);
-  const baixando = trecho.filter(r => !r.cidade && r.dif != null && r.dif <= -10);
-  const acimaCota = trecho.filter(r => !r.cidade && r.st && !r.parada);
+  // posto na_cidade (Captação/ETA, ~1 km acima da Passarela) aparece na lista, mas não conta como "rio acima" no resumo
+  const fora = r => !r.cidade && !r.e.rio_acima?.na_cidade;
+  const subindo = trecho.filter(r => fora(r) && r.dif != null && r.dif >= 10);
+  const baixando = trecho.filter(r => fora(r) && r.dif != null && r.dif <= -10);
+  const acimaCota = trecho.filter(r => fora(r) && r.st && !r.parada);
   // régua parada (ou sem leituras suficientes para a variação) não permite dizer que o rio está estável
-  const acima = trecho.filter(r => !r.cidade), cegas = acima.filter(r => r.dif == null);
+  const acima = trecho.filter(fora), cegas = acima.filter(r => r.dif == null);
   const semLeitura = cegas.map(r => `${apelido(r.e.codigo)} sem leitura ${r.u ? ha((Date.now() - ms(r.u)) / 36e5) : "há mais de 2 dias"}`).join("; ");
   let resumo;
   if (subindo.length) {
