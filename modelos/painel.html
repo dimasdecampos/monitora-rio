@@ -579,6 +579,7 @@
       <a href="#graficos" data-v="graficos">Mais gráficos</a>
       <a href="bacia/" id="menuBacia">Mapa da bacia</a>
       <a href="tv.html">Modo TV</a>
+      <a href="card.html" id="menuCard" target="_blank" rel="noopener" hidden>Divulgar</a>
       <a href="#avisos" id="menuAvisos" class="so-celular">Receber avisos</a>
       <a href="../">Outros rios</a>
       <button type="button" id="temaMenu" class="so-celular">◐ Tema claro / escuro</button>
@@ -817,6 +818,7 @@
       <li>Leituras com erro de sensor são descartadas do histórico. Anos <em>parciais</em> têm falhas e podem subestimar picos.</li>
       <li>Em emergência ligue <strong>199</strong> (Defesa Civil) ou <strong>193</strong> (Bombeiros).</li>
       <li><a href="tv.html">Modo TV</a>: tela cheia para televisão ou monitor, com letras grandes e atualização automática.</li>
+      <li id="sobreCard" hidden><strong>Divulgar:</strong> card pronto para postar no WhatsApp, Instagram ou Facebook, com o nível agora e as últimas 72 horas. Qualquer pessoa pode compartilhar (o endereço do site já vai no card): <a id="linkCard" href="card.html" target="_blank" rel="noopener">só o nível</a> · <a id="linkCardChuva" href="card.html?chuva=1" target="_blank" rel="noopener">nível e chuva</a>.</li>
       <li id="avisosRodape" hidden><span id="avisosRodapeTxt">Avisos ligados neste aparelho</span> · <button class="link" id="btnDesligarAvisos">desligar</button></li>
       <li>Quando uma régua da cidade fica sem transmitir ou mede com defeito, esses dias são completados no histórico com uma régua vizinha convertida (quando há).</li>
       <li id="cotasConfirmadas" hidden></li>
@@ -3357,6 +3359,11 @@ async function iniciar() {
   document.querySelector('meta[name="description"]').content = `Nível do ${config.rio} em ${config.cidade} agora: régua em tempo real, chuva na bacia, previsão de cheia e avisos no celular. Dados oficiais da SP Águas e da ANA.`;
   document.querySelector('meta[name="apple-mobile-web-app-title"]').content = config.rio;
   $("#sobreCotas").innerHTML = config._aviso_cotas || "";
+  if (config.card) {   // card para divulgar (só nas bacias que têm um)
+    $("#menuCard").href = $("#linkCard").href = config.card;
+    $("#linkCardChuva").href = config.card + "?chuva=1";
+    $("#menuCard").hidden = $("#sobreCard").hidden = false;
+  }
   const cc = config.cotas_confirmadas;   // confirmação da fonte (e-mail), só para os postos listados
   if (cc) Object.assign($("#cotasConfirmadas"), { hidden: false, innerHTML:
     `Cotas confirmadas como <strong>corretas e atualizadas</strong> pela ${cc.por} em ${new Date(cc.em + "T12:00").toLocaleDateString("pt-BR")}: ${cc.postos.map(c => apelido(c)).join(", ")}.${REGUAS_CIDADE.length > 1 ? " As réguas da cidade têm cotas próprias, definidas pelas condições de cada local; não há conversão oficial entre elas." : ""}` });
