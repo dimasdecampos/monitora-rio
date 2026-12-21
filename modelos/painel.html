@@ -222,8 +222,8 @@
   /* gráfico e navegação (arrastar e zoom); sem o quadro de leitura e as legendas */
   #cardGrafico.cheio :is(.leitura, .leg-agora, .leg-chuva) { display: none; }
   #cardGrafico.cheio .anos { margin: 8px 0 0; padding: 0 0 2px; }   /* anos para comparar ficam também na tela cheia */
-  /* "Comparar anos": sem a faixa de arrastar (o ano inteiro já cabe na tela) */
-  #cardGrafico.comparando :is(.nav, .nav-dica) { display: none; }
+  /* "Comparar anos" em tela cheia: sem a faixa de arrastar (o ano inteiro já cabe na tela) */
+  #cardGrafico.comparando.cheio :is(.nav, .nav-dica) { display: none; }
   #cardGrafico.cheio .nav { height: 40px; margin-top: 6px; }
   #cardGrafico.cheio .nav-dica { margin-top: 2px; }
   #cardGrafico.cheio.sem-chuva #boxChuva { display: none; }
