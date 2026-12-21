@@ -120,6 +120,9 @@ code { font-size: 13px; }
     </div>
     <div class="painel"><p id="aResumo" style="margin: 0">Carregando…</p></div>
     <div class="painel tabela"><table id="tAvisos" class="avisos-adm"><tbody><tr><td>Carregando…</td></tr></tbody></table></div>
+    <h3 style="margin: 18px 0 6px; font-size: 15px">Últimos avisos mandados: quantos apareceram nos celulares</h3>
+    <p style="margin: 0 0 8px; font-size: 12.5px; color: var(--muted)">“Aceitos”: o Google/Apple recebeu para entregar. “Apareceram”: o celular confirmou que mostrou a notificação (precisa de internet no momento; um celular desligado confirma quando ligar, se for em até 6 h).</p>
+    <div class="painel tabela"><table id="tEnvios" class="avisos-adm"><tbody><tr><td>Carregando…</td></tr></tbody></table></div>
   </section>
 
   <section id="pontos">
@@ -714,10 +717,34 @@ async function meuId() {
     return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(sub.endpoint)))].map(x => x.toString(16).padStart(2, "0")).join("");
   } catch { return null; }
 }
+// último aviso de cada aparelho: apareceu (o celular confirmou) ou só foi aceito pelo Google/Apple
+const dataHora = t => new Date(t).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+function ultimoAviso(i) {
+  if (!i.ultimo_envio && !i.ultimo_recebido) return `<span class="obs">—</span>`;
+  if (i.ultimo_recebido && (!i.ultimo_envio || new Date(i.ultimo_recebido) >= new Date(i.ultimo_envio) - 6e4))
+    return `apareceu ${dataHora(i.ultimo_recebido)}`;
+  return `<span class="antigo">mandado ${dataHora(i.ultimo_envio)}, sem confirmação</span>` + (i.ultimo_recebido ? `<br><span class="obs">último que apareceu: ${dataHora(i.ultimo_recebido)}</span>` : "");
+}
+async function envios() {
+  const t = document.getElementById("tEnvios");
+  try {
+    const l = await rpc("monitora_admin_envios");
+    t.innerHTML = l.length
+      ? `<thead><tr><th>Quando</th><th>Rio</th><th>Aviso</th><th>Aceitos</th><th>Apareceram</th></tr></thead><tbody>` + l.map(e => `<tr>
+          <td>${dataHora(e.criado)}</td><td>${escH(NOME_RIO[e.bacia] || e.bacia)}</td>
+          <td>${escH(e.titulo)}${e.teste ? ` <span class="obs">(teste de um aparelho)</span>` : ""}</td>
+          <td>${e.enviados ?? "…"}</td>
+          <td>${e.enviados ? `${e.recebidos} de ${e.enviados}` + (e.recebidos < e.enviados ? ` <span class="antigo">(${e.enviados - e.recebidos} sem confirmar)</span>` : "") : e.recebidos}</td></tr>`).join("") + "</tbody>"
+      : `<tbody><tr><td>Nenhum aviso mandado desde que a contagem começou.</td></tr></tbody>`;
+  } catch (e) {
+    t.innerHTML = `<tbody><tr><td>Não foi possível ler os envios (${escH(e.message)}).</td></tr></tbody>`;
+  }
+}
 async function avisosAdm() {
   const resumo = document.getElementById("aResumo"), tabela = document.getElementById("tAvisos");
   try {
     const [lista, eu] = await Promise.all([rpc("monitora_admin_inscritos"), meuId()]);
+    envios();
     const rios = [...new Set(lista.map(i => i.bacia))];
     resumo.innerHTML = lista.length
       ? `<b>${lista.length}</b> ${lista.length === 1 ? "aparelho recebe" : "aparelhos recebem"} avisos. ` + rios.map(r => {
@@ -733,11 +760,11 @@ async function avisosAdm() {
     }
     const desde = t => new Date(t).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "2-digit" });
     tabela.innerHTML = lista.length
-      ? `<thead><tr><th>Rio</th><th>Aparelho</th><th>Endereço</th><th>Desde</th><th>A partir de</th><th>O que recebe</th><th></th></tr></thead><tbody>` + lista.map(i => `<tr>
+      ? `<thead><tr><th>Rio</th><th>Aparelho</th><th>Endereço</th><th>Desde</th><th>Último aviso</th><th>A partir de</th><th>O que recebe</th><th></th></tr></thead><tbody>` + lista.map(i => `<tr>
           <td>${escH(NOME_RIO[i.bacia] || i.bacia)}</td>
           <td>${escH(aparelho(i.servico))}${i.id === eu ? `<br><span class="eu">este aparelho</span>` : ""}</td>
           <td>${origemHtml(i.origem)}</td>
-          <td>${desde(i.criado)}</td><td>${escH(NOME_NIVEL[i.nivel] || i.nivel)}</td><td>${escH(recebe(i))}</td>
+          <td>${desde(i.criado)}</td><td>${ultimoAviso(i)}</td><td>${escH(NOME_NIVEL[i.nivel] || i.nivel)}</td><td>${escH(recebe(i))}</td>
           <td><button class="btn" type="button" data-id="${escH(i.id)}" data-bacia="${escH(i.bacia)}">Remover</button></td></tr>`).join("") + "</tbody>"
       : `<tbody><tr><td>Nenhum aparelho inscrito.</td></tr></tbody>`;
   } catch (e) {

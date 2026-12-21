@@ -386,6 +386,14 @@
   .nivel-avisos small { margin-left: auto; color: var(--tinta-3); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .nivel-avisos .opcao-prev { margin-top: 8px; }
   .nivel-avisos .dica { margin: 6px 2px 0; font-size: 12.5px; color: var(--tinta-3); }
+  .este-aparelho { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--borda); }
+  .este-aparelho .estado-aparelho { margin: 0 0 10px; font-size: 13.5px; color: var(--tinta-2); }
+  .este-aparelho .dica { margin: 8px 2px 0; font-size: 13px; color: var(--tinta-2); }
+  .este-aparelho .dica:empty { display: none; }
+  .este-aparelho .ok { color: var(--bom); font-weight: 650; }
+  .nao-chegou { margin-top: 10px; font-size: 13px; color: var(--tinta-2); }
+  .nao-chegou summary { cursor: pointer; font-weight: 650; padding: 4px 0; }
+  .nao-chegou ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
   .botao { border: 0; border-radius: 10px; padding: 9px 14px; font-weight: 650; font-size: 14px; background: var(--acento); color: #fff; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
   .botao.sec { background: var(--superficie-2); color: var(--tinta); }
   .botao[disabled] { opacity: .6; cursor: default; }
@@ -638,6 +646,21 @@
         <button class="botao" id="btnNotif">Avisar neste aparelho</button>
         <a class="botao sec" id="lnkTelegram" href="#" target="_blank" rel="noopener" hidden>Canal no Telegram</a>
         <button class="botao sec" id="btnInstalar" hidden>Instalar o app</button>
+      </div>
+      <div class="este-aparelho" id="esteAparelho" hidden>
+        <p class="estado-aparelho" id="aparelhoEstado"></p>
+        <button class="botao sec" id="btnTestar">Testar neste aparelho</button>
+        <p class="dica" id="testeEstado" aria-live="polite"></p>
+        <details class="nao-chegou" id="naoChegou">
+          <summary>O aviso não chega? O que conferir</summary>
+          <ul>
+            <li><b>Notificações ligadas, com som:</b> Configurações → Apps → Monitor Rios (ou Chrome) → Notificações.</li>
+            <li><b>Bateria sem restrição:</b> Configurações → Apps → Monitor Rios (ou Chrome) → Bateria → “Sem restrições”. Em Samsung e Xiaomi, tire o app da lista de apps “em suspensão”.</li>
+            <li><b>Modo “Não perturbe”</b> segura o som dos avisos.</li>
+            <li><b>iPhone:</b> só recebe pelo ícone na Tela de Início. No Safari, toque em Compartilhar → “Adicionar à Tela de Início”, abra por esse ícone e ligue os avisos lá.</li>
+            <li>Se nada resolver, desligue os avisos aqui e ligue de novo.</li>
+          </ul>
+        </details>
       </div>
     </section>
   </div>
@@ -3055,13 +3078,25 @@ const PUSH = {
 const pushSuportado = () => "serviceWorker" in navigator && "PushManager" in window;
 async function pushRpc(funcao, dados) {
   const r = await fetch(`${PUSH.url}/rest/v1/rpc/${funcao}`, { method: "POST", headers: { apikey: PUSH.chave, "Content-Type": "application/json" }, body: JSON.stringify(dados) });
-  if (!r.ok) throw new Error(`inscrição ${r.status}`);
+  if (!r.ok) throw new Error(`${funcao} ${r.status}`);
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+// endereço da inscrição deste aparelho; o service worker guarda uma cópia para passar os avisos adiante
+// se o navegador trocar a inscrição sozinho (public/sw.js, "pushsubscriptionchange")
+async function minhaInscricao() {
+  const sub = await (await navigator.serviceWorker?.getRegistration?.().catch(() => null))?.pushManager?.getSubscription?.().catch(() => null);
+  return sub?.endpoint || null;
+}
+async function guardarEndereco(endpoint) {
+  try { await (await caches.open("monitor-push")).put(new URL("../endereco", location.href).href, new Response(endpoint)); } catch {}
 }
 async function inscreverPush() {
   const reg = await navigator.serviceWorker.ready;
   const b64 = PUSH.vapid.replace(/-/g, "+").replace(/_/g, "/"), chave = Uint8Array.from(atob(b64 + "=".repeat((4 - b64.length % 4) % 4)), c => c.charCodeAt(0));
   const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: chave });
   const j = sub.toJSON();
+  guardarEndereco(j.endpoint);
   const dados = { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth, p_bacia: BACIA };
   // sem segunda tentativa sem o nível: numa falha passageira ela voltava o aparelho para "todos os avisos"
   const opcoes = opcoesAvisos();
@@ -3165,7 +3200,8 @@ function configurarAvisos() {
     const ativo = ler("avisos", false) && typeof Notification !== "undefined" && Notification.permission === "granted";
     // depois de ligado, o cartão some; dá para desligar pelo rodapé
     // na folha do celular o cartão fica sempre disponível, com o botão trocando para "Desligar avisos"
-    $("#cardAvisos").hidden = !mqCel.matches && ativo && $("#btnInstalar").hidden && $("#lnkTelegram").hidden;
+    // com o Web Push ligado o cartão fica, para mostrar o bloco "Este aparelho" (último aviso e o botão de teste)
+    $("#cardAvisos").hidden = !mqCel.matches && ativo && !ler("push", false) && $("#btnInstalar").hidden && $("#lnkTelegram").hidden;
     btn.hidden = ativo && !mqCel.matches;
     $("#btnSino").classList.toggle("ligado", ativo);
     $("#btnSino").title = ativo ? "Avisos ligados" : "Receber avisos"; $("#btnSino").setAttribute("aria-label", $("#btnSino").title);
@@ -3177,17 +3213,77 @@ function configurarAvisos() {
     const n = nomeNivel(), aPartir = n && n !== cl[0] ? `, a partir de ${n.nome.toLowerCase()}` : "";
     $("#avisosRodapeTxt").textContent = (ler("push", false) ? "Avisos ligados neste aparelho (chegam mesmo com o app fechado" : "Avisos ligados neste aparelho (com o painel aberto") + aPartir + ")";
   };
-  $("#btnDesligarAvisos").onclick = async () => { guardar("avisos", false); atualizar(); await cancelarPush(); atualizar(); };
+  // ---- este aparelho: segue inscrito? quando recebeu o último aviso? teste pedido no painel e mandado pelo robô ----
+  // (scripts/supabase/monitora_entrega.sql). Cada visita confere: se o banco perdeu a inscrição (o Google/Apple
+  // avisou que ela venceu, ou o navegador trocou), inscreve de novo na hora, sem esperar o dia seguinte.
+  const quando = t => {
+    const d = new Date(t), hoje = new Date(), ontem = new Date(Date.now() - 864e5);
+    const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    return d.toDateString() === hoje.toDateString() ? `hoje às ${hora}` : d.toDateString() === ontem.toDateString() ? `ontem às ${hora}`
+      : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${hora}`;
+  };
+  let espera = null;
+  const conferirAparelho = async (repetir = true) => {
+    clearTimeout(espera);
+    const bloco = $("#esteAparelho");
+    if (!(ler("avisos", false) && ler("push", false) && typeof Notification !== "undefined" && Notification.permission === "granted")) { bloco.hidden = true; return; }
+    try {
+      let endpoint = await minhaInscricao(), a = endpoint && (await pushRpc("monitora_aparelho", { p_endpoint: endpoint, p_bacia: BACIA }))?.[0];
+      if (!a) {   // o navegador ou o banco perdeu a inscrição: refaz com as mesmas escolhas
+        await inscreverPush(); dica();
+        endpoint = await minhaInscricao();
+        a = (await pushRpc("monitora_aparelho", { p_endpoint: endpoint, p_bacia: BACIA }))?.[0];
+        if (!a) throw new Error("inscrição não confirmada");
+      }
+      bloco.hidden = false;
+      $("#aparelhoEstado").textContent = a.ultimo_recebido ? `Último aviso que apareceu aqui: ${quando(a.ultimo_recebido)}.`
+        : a.ultimo_envio ? `Último aviso mandado para cá: ${quando(a.ultimo_envio)}. Faça um teste para conferir se ele aparece.`
+        : "Ainda não houve aviso para este aparelho. Faça um teste para conferir se ele chega.";
+      const ped = a.teste_pedido && Date.now() - new Date(a.teste_pedido) < 864e5 ? new Date(a.teste_pedido) : null;
+      const est = $("#testeEstado");
+      let pendente = false;
+      if (!ped) est.textContent = "";
+      else if (a.teste_recebido && new Date(a.teste_recebido) >= ped) est.innerHTML = `<span class="ok">✓ Teste recebido ${quando(a.teste_recebido)}.</span> Os avisos de cheia chegam neste aparelho.`;
+      else if (a.teste_enviado && new Date(a.teste_enviado) >= ped) {
+        const minutos = (Date.now() - new Date(a.teste_enviado)) / 6e4;
+        est.textContent = minutos < 3 ? `Teste mandado ${quando(a.teste_enviado)}. Deve aparecer em instantes…`
+          : `O teste foi mandado ${quando(a.teste_enviado)}, mas este aparelho não confirmou que ele apareceu. Veja abaixo o que conferir.`;
+        pendente = minutos < 3; if (!pendente) $("#naoChegou").open = true;
+      } else {
+        est.textContent = `Teste pedido ${quando(ped)}. Chega em até 10 minutos, igual a um aviso de cheia: pode fechar o app e esperar.`;
+        pendente = true;
+      }
+      $("#btnTestar").disabled = pendente;
+      if (pendente && repetir) espera = setTimeout(() => { if (!document.hidden) conferirAparelho(); }, 30e3);
+    } catch (e) {
+      console.warn("Avisos: não conferiu este aparelho:", e);
+      bloco.hidden = true;   // sem resposta do banco (ou função ainda não criada): não mostra nada errado
+    }
+  };
+  $("#btnTestar").onclick = async () => {
+    const b = $("#btnTestar"); b.disabled = true;
+    try {
+      const endpoint = await minhaInscricao();
+      if (!endpoint) throw new Error("sem inscrição");
+      await pushRpc("monitora_pedir_teste", { p_endpoint: endpoint, p_bacia: BACIA });
+      await conferirAparelho();
+    } catch (e) {
+      console.warn("Teste dos avisos:", e);
+      $("#testeEstado").textContent = "Não foi possível pedir o teste agora. Confira a internet e tente de novo.";
+      b.disabled = false;
+    }
+  };
+  $("#btnDesligarAvisos").onclick = async () => { guardar("avisos", false); atualizar(); await cancelarPush(); atualizar(); conferirAparelho(); };
   if (typeof Notification === "undefined") { btn.disabled = true; btn.textContent = "Este navegador não mostra avisos"; }
   else btn.onclick = async () => {
-    if (ler("avisos", false) && Notification.permission === "granted") { guardar("avisos", false); atualizar(); await cancelarPush(); return; }
+    if (ler("avisos", false) && Notification.permission === "granted") { guardar("avisos", false); atualizar(); await cancelarPush(); conferirAparelho(); return; }
     const p = await Notification.requestPermission();
     await conferirParada();   // apaga uma marca antiga, para ela não desligar o que está sendo ligado
     guardar("avisos", p === "granted"); atualizar();
     if (p !== "granted") return;
     let fechado = false;
     if (pushSuportado()) try { await inscreverPush(); fechado = true; } catch (e) { console.warn("Web Push indisponível:", e); guardar("push", false); }
-    atualizar();
+    atualizar(); conferirAparelho();
     const n = nomeNivel();
     notificar("Avisos ligados", fechado
       ? n && n !== cl[0] ? `Você será avisado sobre o ${config.rio} mesmo com o app fechado, a partir da cota de ${n.nome.toLowerCase()} (${fmt(n.cm / 100, 2)} m).`
@@ -3196,11 +3292,11 @@ function configurarAvisos() {
   };
   lugar(); atualizar();
   mqCel.addEventListener("change", () => { lugar(); atualizar(); });
-  const abrirAvisos = ev => { ev.preventDefault(); atualizar(); $("#folhaAvisos").showModal(); };
+  const abrirAvisos = ev => { ev.preventDefault(); atualizar(); conferirAparelho(); $("#folhaAvisos").showModal(); };
   $("#menuAvisos").addEventListener("click", abrirAvisos); $("#btnSino").addEventListener("click", abrirAvisos);
   $("#folhaAvisos").addEventListener("click", ev => { if (ev.target === ev.currentTarget) ev.currentTarget.close(); });   // toque fora fecha
   const reconferir = () => conferirParada().then(atualizar);
-  addEventListener("visibilitychange", () => { if (!document.hidden) reconferir(); });   // volta das configurações do Android
+  addEventListener("visibilitychange", () => { if (!document.hidden) reconferir().then(() => conferirAparelho()); });   // volta das configurações do Android
   navigator.serviceWorker?.addEventListener("message", ev => { if (ev.data === "avisos-parados") reconferir(); });
   navigator.serviceWorker?.startMessages?.();
   // mantém a inscrição em dia (o navegador às vezes troca as chaves); uma vez por dia, e nunca antes de conferir
@@ -3210,7 +3306,7 @@ function configurarAvisos() {
     if (ler("avisos", false) && ler("push", false) && Notification.permission === "granted"
       && (ler("push-opcoes", null) !== opcoesAvisos() || ler("push-origem", null) !== location.host || Date.now() - ler("push-sync", 0) > 864e5))
       return inscreverPush().then(dica);
-  }).catch(() => {});
+  }).catch(() => {}).then(() => conferirAparelho());
   sincronizar();
   addEventListener("online", sincronizar);
   if (config.avisos?.telegram) { $("#lnkTelegram").href = config.avisos.telegram; $("#lnkTelegram").hidden = false; }

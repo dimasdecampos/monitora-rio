@@ -18,7 +18,9 @@ e o WhatsApp (canais do dono) recebem tudo, inclusive os avisos de régua sem da
 Variáveis de ambiente:
   NTFY_TOPIC                      prefixo dos tópicos do app ntfy: cada bacia avisa em <NTFY_TOPIC>-<bacia>
   VAPID_PRIVATE_KEY, MONITORA_PUSH_TOKEN, VAPID_CONTATO (opcional)
-                                  notificação no app/painel (Web Push): chave VAPID (PEM) e senha do robô no Supabase
+                                  notificação no app/painel (Web Push): chave VAPID (PEM) e senha do robô no Supabase;
+                                  cada rodada também manda os testes pedidos no painel, e cada celular confirma o que
+                                  mostrou (scripts/supabase/monitora_entrega.sql)
   TELEGRAM_TOKEN                  bot do Telegram; o canal de cada bacia fica em config.json → avisos.telegram_chat
   CALLMEBOT_PHONE, CALLMEBOT_KEY  WhatsApp pessoal via CallMeBot (número com DDI, ex. +5512999999999)
   HEALTHCHECK_URL                 endereço de ping do healthchecks.io (vigia: avisa por e-mail se o robô parar)
@@ -830,17 +832,34 @@ def enviar_push(cfg, m, link, nivel="atencao"):
     if not inscritos: return None
     titulo, _, corpo = m.replace("*", "").partition("\n")
     urgente = m[:1] in "🔴🌊⚠"
-    dados = json.dumps({"titulo": titulo, "corpo": corpo, "url": link, "tag": f"{cfg['id']}-{ord(m[0])}", "urgente": urgente}, ensure_ascii=False)
+    ok, removidos = mandar_push(token, pem, inscritos, cfg["id"], {"titulo": titulo, "corpo": corpo, "url": link, "tag": f"{cfg['id']}-{ord(m[0])}", "urgente": urgente})
+    print(f"Web Push ({cfg['id']}): {ok} de {len(inscritos)} aparelho(s); {removidos} inscrição(ões) vencida(s) removida(s)")
+    return ok > 0 or (removidos == len(inscritos))
+
+
+def mandar_push(token, pem, inscritos, bacia, aviso, teste=False):
+    """Manda uma notificação a cada aparelho. O aviso leva um número de envio (uuid): o celular, ao mostrá-la,
+    confirma no Supabase (public/sw.js → monitora_confirmar), e a /admin mostra quantos de fato apareceram.
+    Devolve (aceitos pelo Google/Apple, inscrições vencidas removidas)."""
+    from pywebpush import webpush, WebPushException
+    from py_vapid import Vapid
+    import uuid
+    envio = str(uuid.uuid4())
+    try:   # sem o registro, o aviso sai igual; só fica sem a contagem de recebidos
+        supabase_rpc("monitora_envio_inicio", {"p_token": token, "p_id": envio, "p_bacia": bacia, "p_titulo": aviso["titulo"], "p_teste": teste})
+    except Exception as e:
+        print("Web Push: envio não registrado (a contagem de recebidos fica de fora):", e)
+    dados = json.dumps(aviso | {"envio": envio}, ensure_ascii=False)
     vapid = Vapid.from_pem(pem.encode())
     # contato exigido pelo Web Push: e-mail no segredo VAPID_CONTATO ("mailto:..."); sem ele, o endereço do site
     contato = os.environ.get("VAPID_CONTATO") or "https://rio.slparaitinga.com"
-    ok = removidos = 0
+    aceitos, removidos = [], 0
     for s in inscritos:
         try:
             webpush({"endpoint": s["endpoint"], "keys": {"p256dh": s["p256dh"], "auth": s["auth"]}}, dados,
                     vapid_private_key=vapid, vapid_claims={"sub": contato},
-                    ttl=6 * 3600, timeout=20, headers={"Urgency": "high" if urgente else "normal"})
-            ok += 1
+                    ttl=6 * 3600, timeout=20, headers={"Urgency": "high" if aviso.get("urgente") else "normal"})
+            aceitos.append(s["endpoint"])
         except WebPushException as e:
             if e.response is not None and e.response.status_code in (404, 410):   # desinstalou ou bloqueou
                 try: supabase_rpc("monitora_remover", {"p_token": token, "p_endpoint": s["endpoint"]}); removidos += 1
@@ -849,8 +868,36 @@ def enviar_push(cfg, m, link, nivel="atencao"):
                 print("Web Push: falha num aparelho:", str(e)[:200])
         except Exception as e:
             print("Web Push: falha num aparelho:", str(e)[:200])
-    print(f"Web Push ({cfg['id']}): {ok} de {len(inscritos)} aparelho(s); {removidos} inscrição(ões) vencida(s) removida(s)")
-    return ok > 0 or (removidos == len(inscritos))
+    try:
+        supabase_rpc("monitora_envio_fim", {"p_token": token, "p_id": envio, "p_endpoints": aceitos})
+    except Exception as e:
+        print("Web Push: fim do envio não registrado:", e)
+    return len(aceitos), removidos
+
+
+def enviar_testes():
+    """Avisos de teste pedidos no painel ("Testar neste aparelho"): vão pelo mesmo caminho dos avisos de cheia,
+    com a mesma urgência, para a pessoa ver se o celular toca. Uma falha aqui não derruba a rodada."""
+    token, pem = os.environ.get("MONITORA_PUSH_TOKEN"), os.environ.get("VAPID_PRIVATE_KEY")
+    if not (token and pem): return
+    try:
+        pedidos = supabase_rpc("monitora_testes_pegar", {"p_token": token}) or []
+    except Exception as e:
+        print("::warning::Web Push: não leu os pedidos de teste:", e); return
+    for bacia in sorted({p["bacia"] for p in pedidos}):
+        lista = [p for p in pedidos if p["bacia"] == bacia]
+        try:
+            rio = comum.config(bacia).get("rio") or bacia
+        except Exception:
+            rio = bacia
+        try:
+            ok, removidos = mandar_push(token, pem, lista, bacia, {
+                "titulo": "🧪 Teste dos avisos de cheia",
+                "corpo": f"Funcionou: os avisos do {rio} chegam neste aparelho. Um aviso de cheia de verdade toca e aparece assim.",
+                "url": SITE + bacia + "/", "tag": f"{bacia}-teste", "urgente": True}, teste=True)
+            print(f"Teste do Web Push ({bacia}): {ok} de {len(lista)} aparelho(s); {removidos} vencida(s) removida(s)")
+        except Exception as e:
+            print(f"::warning::Teste do Web Push ({bacia}) falhou:", e)
 
 
 def telegram_html(m, link):
@@ -921,6 +968,7 @@ def main():
     p.add_argument("--bacia", help="só esta bacia; padrão: todas")
     a = p.parse_args()
     erros = 0
+    enviar_testes()   # primeiro: quem pediu o teste está esperando com o celular na mão
     for bacia in [a.bacia] if a.bacia else comum.bacias():
         try:
             erros += verificar(bacia, enviar)
