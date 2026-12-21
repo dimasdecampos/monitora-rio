@@ -220,7 +220,10 @@
   #cardGrafico.cheio .area-g { flex: 1 1 0; height: auto; min-height: 260px; }
   #cardGrafico.cheio .area-chuva { height: 17vh; }
   /* gráfico e navegação (arrastar e zoom); sem o quadro de leitura e as legendas */
-  #cardGrafico.cheio :is(.leitura, .leg-agora, .leg-chuva, .anos) { display: none; }
+  #cardGrafico.cheio :is(.leitura, .leg-agora, .leg-chuva) { display: none; }
+  #cardGrafico.cheio .anos { margin: 8px 0 0; padding: 0 0 2px; }   /* anos para comparar ficam também na tela cheia */
+  /* "Comparar anos": sem a faixa de arrastar (o ano inteiro já cabe na tela) */
+  #cardGrafico.comparando :is(.nav, .nav-dica) { display: none; }
   #cardGrafico.cheio .nav { height: 40px; margin-top: 6px; }
   #cardGrafico.cheio .nav-dica { margin-top: 2px; }
   #cardGrafico.cheio.sem-chuva #boxChuva { display: none; }
@@ -2090,6 +2093,7 @@ function desenharComparar(manterJanela) {
       .filter(t => t.value >= ax.min && t.value <= ax.max);
   };
   op.scales.x.ticks.callback = function (v) { const m = marcos.find(k => k.x === v); return (this.max - this.min) < 75 ? nomeDoDia(v) : m ? MESES[m.m - 1] : ""; };
+  op.scales.x.ticks.autoSkip = innerWidth < 600;   // todos os meses no eixo (só pula em tela de celular)
   op.scales.y.ticks.callback = v => fmt(v, met.casas === 2 ? 1 : 0);
   op.plugins.cotas = { ativo: ehNivel };
   op.plugins.hoje = { x: pHoje, rotulo: "hoje" };
@@ -3221,6 +3225,7 @@ function trocarModo(modo) {
   estado.modo = modo; estado.cursor = null; estado.janelaManual = false;
   document.querySelectorAll("#modo button").forEach(b => b.setAttribute("aria-pressed", b.dataset.modo === modo));
   $("#ctrlAgora").hidden = modo !== "agora"; $("#ctrlComp").hidden = modo !== "comparar"; $("#anos").hidden = modo !== "comparar"; $("#legAgora").hidden = modo !== "agora"; $("#legChuva").hidden = modo !== "agora";
+  $("#cardGrafico").classList.toggle("comparando", modo === "comparar");
   estado.janela = null;
   if (modo === "agora") { $("#boxChuva").hidden = false; desenharAgora(); } else { $("#boxChuva").hidden = true; desenharComparar(); }
   salvarURL();
