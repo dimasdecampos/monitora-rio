@@ -14,10 +14,16 @@
 <meta property="og:title" content="Monitor dos Rios: nível do Rio Paraitinga e do Rio Paraibuna em tempo real">
 <meta property="og:description" content="Nível, chuva, previsão e avisos de cheia em São Luiz do Paraitinga e Natividade da Serra, com dados oficiais da SP Águas e da ANA.">
 <meta property="og:url" content="https://rio.slparaitinga.com/">
-<meta property="og:image" content="https://rio.slparaitinga.com/divulgacao/painel.jpg">
-<meta property="og:image:width" content="1000"><meta property="og:image:height" content="1160">
+<meta property="og:image" content="https://rio.slparaitinga.com/divulgacao/compartilhar.jpg">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Monitor dos Rios: nível do Rio Paraitinga e do Rio Paraibuna em tempo real">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta name="author" content="Dimas de Campos">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Monitor dos Rios","alternateName":"Monitor do Rio Paraitinga","url":"https://rio.slparaitinga.com/","inLanguage":"pt-BR","description":"Nível, chuva e avisos de cheia do Rio Paraitinga e do Rio Paraibuna em tempo real."}</script>
+<meta name="twitter:title" content="Monitor dos Rios: nível do Rio Paraitinga e do Rio Paraibuna em tempo real">
+<meta name="twitter:description" content="Nível, chuva, previsão e avisos de cheia em São Luiz do Paraitinga e Natividade da Serra, com dados oficiais da SP Águas e da ANA.">
+<meta name="twitter:image" content="https://rio.slparaitinga.com/divulgacao/compartilhar.jpg">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://rio.slparaitinga.com/#site","name":"Monitor dos Rios","alternateName":["Monitor do Rio Paraitinga","Nível do Rio Paraitinga"],"url":"https://rio.slparaitinga.com/","inLanguage":"pt-BR","description":"Nível, chuva e avisos de cheia do Rio Paraitinga e do Rio Paraibuna em tempo real.","publisher":{"@id":"https://rio.slparaitinga.com/#autor"}},{"@type":"Person","@id":"https://rio.slparaitinga.com/#autor","name":"Dimas de Campos","url":"https://www.linkedin.com/in/dimasdecampos"},{"@type":"WebPage","@id":"https://rio.slparaitinga.com/#pagina","url":"https://rio.slparaitinga.com/","name":"Monitor dos Rios: nível do Rio Paraitinga e do Rio Paraibuna em tempo real","inLanguage":"pt-BR","isPartOf":{"@id":"https://rio.slparaitinga.com/#site"},"primaryImageOfPage":{"@type":"ImageObject","url":"https://rio.slparaitinga.com/divulgacao/compartilhar.jpg"},"mainEntity":{"@type":"ItemList","itemListElement":[{"@type":"ListItem","position":1,"name":"Rio Paraitinga em São Luiz do Paraitinga","url":"https://rio.slparaitinga.com/paraitinga/"},{"@type":"ListItem","position":2,"name":"Rio Paraibuna em Natividade da Serra","url":"https://rio.slparaitinga.com/paraibuna/"}]}}]}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <script data-abertura="1">
 // Aberto como app (instalado ou da Play Store)? Marca o <html> para o visual de app e, uma vez por sessão, a abertura animada.
@@ -69,6 +75,8 @@
   main { max-width: 1000px; margin: 0 auto; padding: 40px 16px 48px; }
   h1 { font-size: 30px; line-height: 1.15; letter-spacing: -.02em; margin: 0 0 6px; }
   .sub { color: var(--tinta-2); margin: 0 0 28px; max-width: 60ch; }
+  .sobre-site { margin-top: 22px; font-size: 14px; line-height: 1.6; color: var(--tinta-2); }
+  .sobre-site h2 { font-size: 16px; margin: 0 0 6px; color: var(--tinta); }
   .lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; }
   .bacia { background: var(--superficie); border: 1px solid var(--borda); border-radius: 16px; padding: 16px 18px 14px 22px; box-shadow: var(--sombra);
            color: inherit; position: relative; overflow: hidden; }
@@ -158,9 +166,17 @@
 <main>
   <h1>Monitor dos Rios</h1>
   <p class="sub">Nível, chuva e avisos de cheia em tempo real, com dados públicos da SP Águas e da ANA. Escolha o rio.</p>
-  <div class="lista" id="lista"></div>
+  <div class="lista" id="lista">
+    <div class="bacia"><h2><a class="abrir" href="paraitinga/">Rio Paraitinga</a><small>São Luiz do Paraitinga</small></h2><p>Da Serra da Bocaina (Areias), passando por Cunha e Lagoinha, até o centro histórico de São Luiz do Paraitinga.</p></div>
+    <div class="bacia"><h2><a class="abrir" href="paraibuna/">Rio Paraibuna</a><small>Natividade da Serra</small></h2><p>Da serra em Santa Virgínia até Natividade da Serra.</p></div>
+  </div>
+  <section class="sobre-site">
+    <h2>Nível do rio, chuva e previsão de cheia</h2>
+    <p>O Monitor dos Rios acompanha o <strong>nível do Rio Paraitinga</strong> em São Luiz do Paraitinga e o <strong>nível do Rio Paraibuna</strong> em Natividade da Serra, 24 horas por dia. Mostra a régua em tempo real, a chuva nas cabeceiras, a previsão de cheia e o que alaga em cada nível, e manda aviso de cheia no celular. É gratuito, no site e no app.</p>
+  </section>
   <div class="rodape">
     <p><strong>Níveis oficiais da SP Águas (SAISP) e da ANA; previsões experimentais, cálculo próprio.</strong> Os dados podem ter erros ou atrasos. Em risco, ligue <strong>199</strong> (Defesa Civil) ou <strong>193</strong> (Bombeiros).</p>
+    <p><a href="chuva/">Chuva acumulada por rio</a> · <a href="privacidade.html">Privacidade</a> · <a href="termos.html">Termos de uso</a></p>
     <p>Idealizado e criado pelo Luizense <a href="https://www.linkedin.com/in/dimasdecampos" target="_blank" rel="noopener"><strong>Dimas de Campos</strong></a> · e-mail: <a href="mailto:dimasrafting@gmail.com">dimasrafting@gmail.com</a> · <a href="https://sites.dimas.space/" target="_blank" rel="noopener">Criação de sites e sistemas</a> · <a href="https://slparaitinga.com/" target="_blank" rel="noopener">Agenda SLP</a> · <a href="privacidade.html">Privacidade</a></p>
   </div>
 </main>

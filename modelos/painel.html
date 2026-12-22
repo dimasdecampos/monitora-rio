@@ -24,6 +24,7 @@
 <link rel="apple-touch-icon" href="../icones/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Monitor do Rio">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
@@ -329,6 +330,9 @@
   details.card summary::after { content: "+"; font-size: 22px; color: var(--tinta-3); line-height: 1; }
   details.card[open] summary::after { content: "–"; }
   .area-perm { position: relative; height: 260px; margin-top: 12px; }
+  .faq h2 { font-size: 15px; margin: 0 0 4px; }
+  .faq h3 { font-size: 13.5px; margin: 14px 0 3px; color: var(--tinta); }
+  .faq p { margin: 0; }
   .sobre { font-size: 13px; color: var(--tinta-2); line-height: 1.6; }
   .sobre ul { margin: 8px 0 0; padding-left: 18px; }
   .creditos { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--grade); }
@@ -835,6 +839,7 @@
     </div>
   </section>
 
+  <!--FAQ-->
   <section class="card largo sobre" data-vista="inicio">
     <strong>Sobre os dados</strong>
     <ul>
@@ -842,6 +847,7 @@
       <li id="sobreCotas"></li>
       <li>Leituras com erro de sensor são descartadas do histórico. Anos <em>parciais</em> têm falhas e podem subestimar picos.</li>
       <li>Em emergência ligue <strong>199</strong> (Defesa Civil) ou <strong>193</strong> (Bombeiros).</li>
+      <li><a href="../chuva/">Chuva acumulada por rio</a>: quanto choveu em cada rio e afluente (24 h, 72 h, semana, mês e ano), com a origem de cada medição.</li>
       <li><a href="tv.html">Modo TV</a>: tela cheia para televisão ou monitor, com letras grandes e atualização automática.</li>
       <li id="sobreCard" hidden><strong>Divulgar:</strong> card pronto para postar no WhatsApp, Instagram ou Facebook, com o nível agora e as últimas 72 horas. Qualquer pessoa pode compartilhar (o endereço do site já vai no card): <a id="linkCard" href="card.html" target="_blank" rel="noopener">só o nível</a> · <a id="linkCardChuva" href="card.html?chuva=1" target="_blank" rel="noopener">nível e chuva</a>.</li>
       <li id="avisosRodape" hidden><span id="avisosRodapeTxt">Avisos ligados neste aparelho</span> · <button class="link" id="btnDesligarAvisos">desligar</button></li>

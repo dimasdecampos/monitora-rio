@@ -28,6 +28,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 PUBLIC = RAIZ / "public"
 MODELOS = RAIZ / "modelos"
 SITE = "https://rio.slparaitinga.com/"
+IMAGEM = SITE + "divulgacao/compartilhar.jpg"   # prévia de link 1200×630 (WhatsApp, Facebook, Google)
 
 
 def textos_seo(cfg):
@@ -36,6 +37,55 @@ def textos_seo(cfg):
     descricao = (f"Nível do {cfg['rio']} em {cfg['cidade']} agora: régua em tempo real, chuva na bacia, "
                  f"previsão de cheia e avisos no celular. Dados oficiais da SP Águas e da ANA.")
     return titulo, descricao
+
+
+def metros(cm):
+    return f"{cm / 100:.2f}".replace(".", ",") + " m"
+
+
+def perguntas(cfg, b):
+    """Perguntas e respostas (texto puro) que o painel mostra em HTML puro, para o Google ler sem rodar JavaScript.
+    Os números vêm do config.json da bacia, então nunca ficam diferentes do painel."""
+    rio, cidade = cfg["rio"], cfg["cidade"]
+    est = next(e for r in cfg["rios"] for e in r["estacoes"] if e["codigo"] == cfg["principal"])
+    cotas = est.get("cotas_cm") or {}
+    nomes = {"atencao": "Atenção", "alerta": "Alerta", "emergencia": "Emergência", "extravasamento": "Transbordamento"}
+    nomes.update((cfg.get("faixas") or {}).get("nomes") or {})
+    oficial = est.get("cotas_oficiais")
+    qs = [(f"Como ver o nível do {rio} agora?",
+           f"Este painel mostra, em tempo real, a régua «{est['nome']}», com atualização a cada 10 a 15 minutos, "
+           f"o gráfico das últimas horas, a chuva na bacia e a previsão de cheia para {cidade}. Não precisa instalar nada: "
+           f"abre direto no navegador, e também há o app para celular.")]
+    ordem = [k for k in ("atencao", "alerta", "emergencia", "extravasamento") if k in cotas]
+    if ordem:
+        lista = ", ".join(f"{nomes.get(k, k).lower()} a {metros(cotas[k])}" for k in ordem)
+        origem = ("São as cotas oficiais da SP Águas, as mesmas do SAISP." if oficial else
+                  "São cotas provisórias, estimadas pelo histórico, e não oficiais.")
+        qs.append((f"Em que nível o {rio} chega ao risco de cheia em {cidade}?",
+                   f"Na régua «{est['nome']}», {lista}. {origem}"))
+    refs = est.get("referencias") or []
+    if refs:
+        def marca(r):
+            data, _, o_que = r["texto"].partition(" — ")
+            o_que = re.sub(r"\s*\([^)]*\)", "", o_que) if o_que else data   # tira o "(≈ … na régua da ANA)"
+            return f"{o_que} em {data} (régua em {metros(r['cm'])})" if o_que != data else r["texto"]
+        qs.append((f"Quando a água do {rio} chega às ruas de {cidade}?",
+                   "Marcas já registradas: " + "; ".join(marca(r) for r in refs) + ". O painel mostra o que alaga em cada nível."))
+    qs += [("De onde vêm os dados?",
+            "Os níveis e a chuva são das estações oficiais da SP Águas (SIBH e SAISP) e da ANA (Hidrotelemetria), lidos direto das fontes. "
+            "A previsão de chuva é do Open-Meteo. A previsão de cheia é cálculo próprio, experimental."),
+           ("Como receber o aviso de cheia no celular?",
+            "No painel, abra «Receber avisos», escolha a partir de qual cota quer ser avisado e toque em «Avisar neste aparelho». O aviso chega no celular quando o rio chega a essa cota. É grátis."),
+           ("A previsão de cheia é oficial?",
+            "Não. Os níveis e as cotas são oficiais, mas a previsão, o «o que alaga» e as faixas da cidade são cálculo próprio, experimental, "
+            "e podem ter erros ou atrasos. Em risco, siga a Defesa Civil (199) e os Bombeiros (193).")]
+    return qs
+
+
+def faq_html(qs):
+    itens = "".join(f"<h3>{html.escape(q)}</h3><p>{html.escape(a)}</p>" for q, a in qs)
+    return ('<section class="card largo sobre faq" data-vista="inicio" aria-labelledby="tituloFaq">'
+            f'<h2 id="tituloFaq">Perguntas frequentes</h2>{itens}</section>')
 
 
 def painel_com_seo(modelo, b, cfg):
@@ -47,10 +97,19 @@ def painel_com_seo(modelo, b, cfg):
     antigo_t, antigo_d = "<title>Monitor do Rio</title>", '<meta name="description" content="Nível, chuva, previsão e avisos de cheia em tempo real, com dados da SP Águas e da ANA">'
     if antigo_t not in modelo or antigo_d not in modelo:
         sys.exit("modelos/painel.html: título ou descrição mudaram; atualize painel_com_seo em montar_site.py")
-    dados = {"@context": "https://schema.org", "@type": "WebPage", "name": titulo, "description": descricao, "url": url,
-             "inLanguage": "pt-BR", "isPartOf": {"@type": "WebSite", "name": "Monitor dos Rios", "url": SITE},
-             "about": {"@type": "RiverBodyOfWater", "name": cfg["rio"],
-                       "containedInPlace": {"@type": "City", "name": cfg["cidade"], "address": {"@type": "PostalAddress", "addressRegion": "SP", "addressCountry": "BR"}}}}
+    qs = perguntas(cfg, b)
+    pagina = {"@type": "WebPage", "@id": f"{url}#pagina", "name": titulo, "description": descricao, "url": url,
+              "inLanguage": "pt-BR", "isPartOf": {"@id": f"{SITE}#site"}, "primaryImageOfPage": {"@type": "ImageObject", "url": IMAGEM},
+              "breadcrumb": {"@id": f"{url}#trilha"},
+              "about": {"@type": "RiverBodyOfWater", "name": cfg["rio"],
+                        "containedInPlace": {"@type": "City", "name": cfg["cidade"], "address": {"@type": "PostalAddress", "addressRegion": "SP", "addressCountry": "BR"}}}}
+    dados = {"@context": "https://schema.org", "@graph": [
+        pagina,
+        {"@type": "BreadcrumbList", "@id": f"{url}#trilha", "itemListElement": [
+            {"@type": "ListItem", "position": 1, "name": "Monitor dos Rios", "item": SITE},
+            {"@type": "ListItem", "position": 2, "name": cfg["rio"], "item": url}]},
+        {"@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}} for q, a in qs]},
+    ]}
     extra = "\n".join(filter(None, [
         f'<link rel="canonical" href="{url}">',
         '<meta name="robots" content="noindex">' if b.get("oculta") else "",
@@ -60,9 +119,15 @@ def painel_com_seo(modelo, b, cfg):
         f'<meta property="og:title" content="{t}">',
         f'<meta property="og:description" content="{d}">',
         f'<meta property="og:url" content="{url}">',
-        f'<meta property="og:image" content="{SITE}divulgacao/painel.jpg">',
-        '<meta property="og:image:width" content="1000"><meta property="og:image:height" content="1160">',
+        f'<meta property="og:image" content="{IMAGEM}">',
+        '<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">',
+        f'<meta property="og:image:alt" content="Monitor dos Rios: nível do Rio Paraitinga e do Rio Paraibuna em tempo real">',
         '<meta name="twitter:card" content="summary_large_image">',
+        f'<meta name="twitter:title" content="{t}">',
+        f'<meta name="twitter:description" content="{d}">',
+        f'<meta name="twitter:image" content="{IMAGEM}">',
+        '<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">' if not b.get("oculta") else "",
+        '<meta name="author" content="Dimas de Campos">',
         f'<script type="application/ld+json">{json.dumps(dados, ensure_ascii=False)}</script>',
     ]))
     h1 = '<h1 class="so-leitor" id="tituloPagina">Nível do rio em tempo real</h1>'
@@ -70,6 +135,9 @@ def painel_com_seo(modelo, b, cfg):
         sys.exit("modelos/painel.html: o título da página (h1) mudou; atualize painel_com_seo em montar_site.py")
     if not (PUBLIC / b["id"] / "bacia" / "index.html").exists():   # só os rios com mapa da bacia têm o atalho no menu
         modelo = re.sub(r'[ \t]*<a href="bacia/" id="menuBacia">[^<]*</a>\r?\n', "", modelo)
+    if "<!--FAQ-->" not in modelo:
+        sys.exit("modelos/painel.html: falta o marcador <!--FAQ--> das perguntas frequentes")
+    modelo = modelo.replace("<!--FAQ-->", faq_html(qs), 1)
     return (modelo.replace(antigo_t, f"<title>{t}</title>", 1)
             .replace(antigo_d, f'<meta name="description" content="{d}">\n{extra}', 1)
             .replace(h1, h1.replace("Nível do rio em tempo real", html.escape(f"Nível do {cfg['rio']} em {cfg['cidade']} em tempo real")), 1))
@@ -78,8 +146,14 @@ def painel_com_seo(modelo, b, cfg):
 def sitemap():
     """public/sitemap.xml: página inicial, painel de cada rio visível e as páginas de texto."""
     hoje = date.today().isoformat()
-    paginas = [("", "1.0"), *((f"{b['id']}/", "0.9") for b in bacias() if not b.get("oculta")),
-               ("privacidade.html", "0.2"), ("termos.html", "0.2")]
+    paginas = [("", "1.0")]
+    for b in bacias():
+        if b.get("oculta"):
+            continue
+        paginas.append((f"{b['id']}/", "0.9"))
+        if (PUBLIC / b["id"] / "bacia" / "index.html").exists():
+            paginas.append((f"{b['id']}/bacia/", "0.6"))
+    paginas += [("chuva/", "0.7"), ("privacidade.html", "0.2"), ("termos.html", "0.2")]
     linhas = [f"  <url><loc>{SITE}{p}</loc><lastmod>{hoje}</lastmod><changefreq>{'yearly' if p.endswith('.html') else 'hourly'}</changefreq><priority>{pr}</priority></url>"
               for p, pr in paginas]
     (PUBLIC / "sitemap.xml").write_text('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
