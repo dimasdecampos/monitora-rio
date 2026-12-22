@@ -4,8 +4,9 @@
   "cidade": "São Luiz do Paraitinga",
   "titulo": "Rio Paraitinga em São Luiz do Paraitinga",
   "descricao": "Da Serra da Bocaina (Areias), passando por Cunha e Lagoinha, até o centro histórico de São Luiz do Paraitinga.",
-  "_campos": "principal = régua de referência da cidade (avisos, modo TV, o que alaga, estatísticas); reserva = régua (ou lista de réguas, na ordem de uso) que completa a principal quando ela para; reguas_cidade = réguas convertíveis entre si (config.conversoes); card = página do card para divulgar (some do painel se faltar).",
+  "_campos": "principal = régua de referência da cidade (avisos, modo TV, o que alaga, estatísticas); reserva = régua (ou lista de réguas, na ordem de uso) que completa a principal quando ela para; reguas_cidade = réguas convertíveis entre si (config.conversoes); card = página do card para divulgar (some do painel se faltar); evento = página do resumo de cada cheia (sem ela, o painel não mostra os links de resumo).",
   "card": "card.html",
+  "evento": "evento.html",
   "principal": "sp664",
   "reserva": [
     "sp35585",

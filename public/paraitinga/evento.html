@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resumo da cheia · Rio Paraitinga</title>
+<style>
+  /* Resumo pós-evento de uma cheia, montado só com o histórico guardado no site (historico/, estatisticas.json).
+     evento.html?pico=2026-12-19T07 abre a cheia com pico nessa hora; sem parâmetro, a mais recente. */
+  :root { --plano: #f3f3ef; --fundo: #fcfcfb; --acento: #2a78d6; --borda: rgba(11,11,11,.09); --sombra: 0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.05);
+    --tinta: #0b0b0b; --tinta-2: #52514e; --tinta-3: #77756f; --linha: #e6e5e0; --nivel: #2a78d6; --sobe: #d5121b; --desce: #0a8f14; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--plano); color: var(--tinta); font-family: system-ui, "Segoe UI", Roboto, sans-serif; font-variant-numeric: tabular-nums; line-height: 1.4; }
+  main { max-width: 960px; margin: 0 auto; padding: 20px 16px 32px; display: flex; flex-direction: column; gap: 14px; }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  header small { display: block; color: var(--tinta-2); font-size: 14px; }
+  h1 { font-size: 26px; font-weight: 750; letter-spacing: -.01em; line-height: 1.15; }
+  .acoes { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  select, button { font: inherit; font-size: 14px; border: 1px solid var(--borda); border-radius: 999px; background: var(--fundo); color: var(--tinta); padding: 7px 14px; cursor: pointer; box-shadow: var(--sombra); }
+  button.prim { background: var(--acento); color: #fff; border-color: var(--acento); }
+  .bloco { background: var(--fundo); border: 1px solid var(--borda); border-radius: 18px; box-shadow: var(--sombra); padding: 16px 20px; }
+  .bloco:has(table) { overflow-x: auto; }
+  h2 { font-size: 13px; font-weight: 750; text-transform: uppercase; letter-spacing: .06em; color: var(--tinta-3); margin-bottom: 10px; }
+  .numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+  .num { border: 1px solid var(--linha); border-radius: 12px; padding: 10px 12px; }
+  .num b { display: block; font-size: 26px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
+  .num span { font-size: 13px; color: var(--tinta-2); }
+  .num.forte { border-color: color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) 8%, var(--fundo)); }
+  .num.forte b { color: color-mix(in srgb, var(--c) 80%, #000); }
+  .nota { font-size: 13px; color: var(--tinta-3); margin-top: 8px; }
+  .destaque { font-size: 15px; border-left: 4px solid var(--c, var(--acento)); padding: 6px 0 6px 12px; margin-top: 10px; }
+  svg { display: block; width: 100%; height: auto; }
+  svg text { font-size: 12px; fill: var(--tinta-3); font-family: inherit; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { font-size: 12px; font-weight: 650; color: var(--tinta-3); text-align: right; padding: 0 0 6px 10px; }
+  td { border-top: 1px solid var(--linha); padding: 7px 0 7px 10px; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; white-space: normal; }
+  td.sem { color: var(--tinta-3); }
+  .ponto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+  ol.linha { list-style: none; }
+  ol.linha li { display: grid; grid-template-columns: 110px 70px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--linha); font-size: 14px; }
+  ol.linha li:first-child { border-top: 0; }
+  ol.linha .q { font-weight: 700; text-align: right; }
+  .duas { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  footer { font-size: 13px; color: var(--tinta-2); display: flex; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; padding: 0 4px; }
+  footer a { color: var(--acento); text-decoration: none; }
+  @media (max-width: 900px) { .duas { grid-template-columns: 1fr; } }
+  @media (max-width: 720px) { ol.linha li { grid-template-columns: 92px 58px 1fr; font-size: 13px; } td, th { padding-left: 6px; } table { font-size: 13px; } }
+  @media print {
+    body { background: #fff; } main { max-width: none; padding: 0; gap: 10px; }
+    .acoes { display: none; } .bloco { box-shadow: none; break-inside: avoid; padding: 10px 14px; }
+  }
+</style>
+</head>
+<body>
+<main id="pagina"><p class="nota">Carregando…</p></main>
+<script>
+const H = 36e5, BRT = 3 * H;
+const FAIXAS = [["atencao", "Atenção", "#fab219"], ["alerta", "Alerta", "#ec835a"], ["emergencia", "Emergência", "#d03b3b"], ["extravasamento", "Transbordamento", "#b80f17"]];
+const fmt = (v, c = 2) => v.toLocaleString("pt-BR", { minimumFractionDigits: c, maximumFractionDigits: c });
+const p2 = n => String(n).padStart(2, "0");
+// o histórico guarda a hora de Brasília sem fuso ("2026-12-19T07:00")
+const tms = s => Date.parse((s.length === 13 ? s + ":00" : s) + ":00-03:00");
+const brt = t => new Date(t - BRT);
+const dataHora = t => { const d = brt(t); return `${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)} ${p2(d.getUTCHours())}h${p2(d.getUTCMinutes())}`; };
+const dataLonga = t => { const d = brt(t); return `${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`; };
+const horas = ms => { const h = Math.round(ms / H); return h < 48 ? `${h} h` : `${h} h (${fmt(h / 24, 1)} dias)`; };
+const m = cm => `${fmt(cm / 100)} m`;
+const mesesEntre = (a, b) => { const r = []; const d = brt(a); d.setUTCDate(1);
+  while (+d <= b - BRT) { r.push(`${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}`); d.setUTCMonth(d.getUTCMonth() + 1); } return r; };
+
+async function serie(codigo, meses, indice) {
+  const lista = meses.filter(x => indice.meses[codigo]?.includes(x));
+  const partes = await Promise.all(lista.map(x => fetch(`historico/${codigo}/${x}.json`).then(r => r.ok ? r.json() : null).catch(() => null)));
+  const nivel = [], chuva = [];
+  for (const p of partes) for (const [t, n, , c] of p?.dados || []) {
+    const ms = tms(t);
+    if (n != null) nivel.push({ t: ms, v: n });
+    if (c != null && c >= 0 && c <= 50) chuva.push({ t: ms, v: c });
+  }
+  // mesmos cortes do painel: nível negativo e salto de mais de 3 m em poucas horas são defeito
+  const limpo = nivel.sort((a, b) => a.t - b.t).filter(l => l.v >= 0)
+    .reduce((a, l) => { const b = a.at(-1); if (!(b && Math.abs(l.v - b.v) > 300 && l.t - b.t <= 6 * H)) a.push(l); return a; }, []);
+  return { nivel: limpo, chuva: chuva.sort((a, b) => a.t - b.t) };
+}
+const soma = (s, a, b) => s.filter(l => l.t > a && l.t <= b).reduce((x, l) => x + l.v, 0);
+const maior = s => s.reduce((a, l) => l.v > a.v ? l : a, s[0]);
+
+async function montar() {
+  const [cfg, est, indice] = await Promise.all(["config.json", "estatisticas.json", "historico/index.json"]
+    .map(u => fetch(u, { cache: "no-cache" }).then(r => r.json())));
+  const estacoes = cfg.rios.flatMap(r => r.estacoes), P = estacoes.find(e => e.codigo === cfg.principal), cotas = P.cotas_cm;
+  const eventos = (est.recessao?.eventos || []).map(e => ({ ...e, t: tms(e.data) })).sort((a, b) => a.t - b.t);
+  if (!eventos.length) throw new Error("sem cheias no histórico");
+  const pedido = new URLSearchParams(location.search).get("pico");
+  const alvo = pedido ? tms(pedido) : eventos.at(-1).t;
+  const k = eventos.reduce((b, e, i) => Math.abs(e.t - alvo) < Math.abs(eventos[b].t - alvo) ? i : b, 0);
+  const ev = eventos[k], antes = eventos[k - 1], depois = eventos[k + 1];
+
+  // janela de leitura: do pico anterior (no máximo 12 dias antes) até 15 dias depois
+  const ini0 = Math.max(ev.t - 12 * 24 * H, antes ? antes.t : 0), fim0 = Math.min(ev.t + 15 * 24 * H, depois ? depois.t : Infinity);
+  const meses = mesesEntre(ini0, fim0);
+  const principal = await serie(P.codigo, meses, indice);
+  const S = principal.nivel.filter(l => l.t >= ini0 && l.t <= fim0);
+  const perto = S.filter(l => Math.abs(l.t - ev.t) <= 3 * H), pico = maior(perto.length ? perto : S);
+
+  // início: o ponto mais baixo entre o pico anterior e este (o último, se o mínimo se repetir)
+  const subida = S.filter(l => l.t <= pico.t), baixo = Math.min(...subida.map(l => l.v));
+  const inicio = subida.filter(l => l.v === baixo).at(-1);
+  // fim: primeira leitura abaixo da atenção depois do pico (ou o vale antes da cheia seguinte)
+  const descida = S.filter(l => l.t > pico.t);
+  let fim = descida.find(l => l.v < cotas.atencao), andamento = false;
+  if (!fim && depois) { const ate = descida.filter(l => l.t < depois.t); fim = ate.reduce((a, l) => l.v <= a.v ? l : a, ate[0]); }
+  if (!fim) { fim = descida.at(-1) || pico; andamento = true; }
+
+  // passagem por cada cota: subiu (primeira leitura ≥ cota na subida) e desceu (primeira < cota depois do pico)
+  const passagens = FAIXAS.filter(([c]) => cotas[c] != null && pico.v >= cotas[c]).map(([c, nome, cor]) => {
+    const sub = S.find(l => l.t >= inicio.t && l.t <= pico.t && l.v >= cotas[c]);
+    const des = descida.find(l => l.v < cotas[c]);
+    return { c, nome, cor, cota: cotas[c], sub, des, dur: des ? des.t - sub.t : null };
+  });
+  // o rio parou de subir: na subida, acima da atenção, 12 h seguidas sem ganhar 5 cm (antes das 12 h finais até o pico)
+  const pausas = [];
+  for (let i = 0; i < subida.length; i++) {
+    const l = subida[i]; if (l.v < cotas.atencao || l.t < inicio.t || l.t > pico.t - 12 * H) continue;
+    const prox = subida.filter(o => o.t > l.t && o.t <= l.t + 12 * H);
+    if (prox.length < 8 || Math.max(...prox.map(o => o.v)) - l.v >= 5) continue;
+    const volta = subida.find(o => o.t > l.t && o.v >= l.v + 5) || pico;
+    // pico intermediário: o mais alto das 12 h em que parou (depois o rio pode ir ganhando poucos cm até voltar a subir)
+    const topo = maior(subida.filter(o => o.t >= l.t && o.t <= l.t + 12 * H));
+    pausas.push({ de: l, ate: volta, topo });
+    i = subida.indexOf(volta) - 1;
+  }
+  // ritmo: médias e a maior subida em 1 h e em 3 h
+  const taxaSub = (pico.v - inicio.v) / ((pico.t - inicio.t) / H), taxaDes = (pico.v - fim.v) / ((fim.t - pico.t) / H);
+  let max1 = null, max3 = null;
+  for (const l of subida.filter(l => l.t >= inicio.t)) {
+    const a1 = S.find(o => o.t === l.t - H), a3 = S.find(o => o.t === l.t - 3 * H);
+    if (a1 && (!max1 || l.v - a1.v > max1.d)) max1 = { d: l.v - a1.v, t: l.t };
+    if (a3 && (!max3 || l.v - a3.v > max3.d)) max3 = { d: l.v - a3.v, t: l.t };
+  }
+  // posição entre as cheias desde o começo do histórico
+  const ordem = [...eventos].sort((a, b) => b.pico - a.pico), pos = ordem.indexOf(ev) + 1;
+  const maiorAntes = eventos.slice(0, k).filter(e => e.pico >= ev.pico).at(-1);
+  const anoIni = eventos[0].data.slice(0, 4);
+
+  // réguas rio acima: pico entre o início da cheia e 6 h depois do pico na cidade
+  const acima = estacoes.filter(e => e.fonte === "spaguas" && e.codigo !== P.codigo && !e.rio_acima?.na_cidade && indice.meses[e.codigo]);
+  const comChuva = [...estacoes.filter(e => e.id_chuva || e.fonte === "ana"), ...(cfg.pluviometros || [])].filter(e => indice.meses[e.codigo]);
+  const outras = {};
+  await Promise.all([...new Set([...acima, ...comChuva].map(e => e.codigo))].filter(c => c !== P.codigo)
+    .map(async c => { outras[c] = await serie(c, meses, indice); }));
+  outras[P.codigo] = principal;
+  const linhasAcima = acima.map(e => {
+    const s = (outras[e.codigo]?.nivel || []).filter(l => l.t >= inicio.t - 24 * H && l.t <= pico.t + 6 * H);
+    if (s.length < 12) return { e, sem: true };
+    const p = maior(s), f = [...FAIXAS].reverse().find(([c]) => e.cotas_cm?.[c] != null && p.v >= e.cotas_cm[c]);
+    return { e, p, f, def: pico.t - p.t, temCota: FAIXAS.some(([c]) => e.cotas_cm?.[c] != null) };
+  }).sort((a, b) => (b.e.rio_acima?.horas_ate_cidade ?? -1) - (a.e.rio_acima?.horas_ate_cidade ?? -1));
+
+  // chuva: do início da cheia até o pico, e nas 72 h antes do pico, em cada posto
+  const linhasChuva = comChuva.map(e => {
+    const s = outras[e.codigo]?.chuva || [], tem = s.some(l => l.t > inicio.t - 72 * H && l.t <= pico.t);
+    return { e, tem, cheia: soma(s, inicio.t, pico.t), d72: soma(s, pico.t - 72 * H, pico.t) };
+  });
+  const ana = linhasChuva.find(l => l.e.fonte === "ana" && l.tem);
+  const media = v => v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+  const regioes = (cfg.regioes_chuva || []).map(r => ({ nome: r.curto, v: media(linhasChuva.filter(l => l.tem && r.estacoes.includes(l.e.codigo)).map(l => l.d72)) }))
+    .filter(r => r.v != null);
+  const bacia72 = media(regioes.map(r => r.v));
+
+  // ---- texto ----
+  const fx = [...passagens].reverse()[0], corPico = fx?.cor || "#0a8f14";
+  const trans = passagens.find(p => p.c === "extravasamento");
+  const cronologia = [
+    { t: inicio.t, v: inicio.v, txt: "Início da subida (menor nível antes da cheia)" },
+    ...passagens.map(p => ({ t: p.sub.t, v: p.sub.v, txt: `Passou da cota de ${p.nome.toLowerCase()} (${m(p.cota)})`, cor: p.cor })),
+    ...pausas.map(p => ({ t: p.topo.t, v: p.topo.v, txt: `Rio parou de subir por ${horas(p.ate.t - p.de.t)} (pico intermediário)` })),
+    { t: pico.t, v: pico.v, txt: "<b>Pico da cheia</b>", cor: corPico },
+    ...passagens.filter(p => p.des).map(p => ({ t: p.des.t, v: p.des.v, txt: `Voltou abaixo da cota de ${p.nome.toLowerCase()}`, cor: p.cor })),
+    ...(andamento ? [{ t: fim.t, v: fim.v, txt: "Última leitura (a cheia ainda não acabou)" }] : []),
+  ].sort((a, b) => a.t - b.t);
+
+  const resumo = [
+    `RESUMO DA CHEIA – Rio ${cfg.rio} em ${cfg.cidade} (régua da ${P.curto || P.nome})`,
+    `Pico: ${m(pico.v)} em ${dataLonga(pico.t)} às ${dataHora(pico.t).slice(6)}`,
+    `Início da subida: ${dataHora(inicio.t)} (${m(inicio.v)}) · subida de ${m(pico.v - inicio.v)} em ${horas(pico.t - inicio.t)}`,
+    andamento ? `Cheia em andamento: última leitura ${dataHora(fim.t)} (${m(fim.v)})` : `Abaixo da atenção: ${dataHora(fim.t)} (${m(fim.v)}) · descida em ${horas(fim.t - pico.t)}`,
+    ...passagens.map(p => `${p.nome} (${m(p.cota)}): de ${dataHora(p.sub.t)} ${p.des ? `a ${dataHora(p.des.t)} · ${horas(p.dur)}` : "até agora"}`),
+    ...pausas.map(p => `Pico intermediário: ${m(p.topo.v)} em ${dataHora(p.topo.t)}; o rio ficou ${horas(p.ate.t - p.de.t)} sem subir`),
+    `Ritmo médio: sobe ${fmt(taxaSub, 1)} cm/h · desce ${fmt(taxaDes, 1)} cm/h`,
+    ana ? `Chuva nas 72 h antes do pico (pluviômetro da ANA na cidade): ${fmt(ana.d72, 1)} mm` : "",
+    bacia72 != null ? `Chuva média da bacia nas 72 h antes do pico: ${fmt(bacia72, 0)} mm` : "",
+    ...linhasAcima.filter(l => !l.sem && l.e.rio_acima?.horas_ate_cidade).map(l => `${l.e.curto || l.e.nome}: pico ${m(l.p.v)} em ${dataHora(l.p.t)}, ${Math.round(l.def / H)} h antes da cidade`),
+    `${pos}ª maior cheia de ${eventos.length} acima da atenção desde ${anoIni}${maiorAntes ? `; a maior desde ${dataLonga(maiorAntes.t)} (${m(maiorAntes.pico)})` : ""}`,
+    `Fonte: SP Águas (SIBH) e ANA, leituras de hora em hora · ${location.origin}${location.pathname}?pico=${ev.data}`,
+  ].filter(Boolean).join("\n");
+
+  const opcoes = [...eventos].reverse().map(e => `<option value="${e.data}"${e === ev ? " selected" : ""}>${dataLonga(e.t)} · ${m(e.pico)}</option>`).join("");
+  const num = (v, t, cor) => `<div class="num${cor ? " forte" : ""}"${cor ? ` style="--c:${cor}"` : ""}><b>${v}</b><span>${t}</span></div>`;
+
+  document.querySelector("#pagina").innerHTML = `
+  <header>
+    <div><small>${cfg.cidade} · régua da ${P.curto || P.nome}</small><h1>Resumo da cheia de ${dataLonga(pico.t)}</h1></div>
+    <div class="acoes"><select id="escolha" aria-label="Escolher outra cheia">${opcoes}</select>
+      <button type="button" id="copiar" class="prim">Copiar resumo</button><button type="button" onclick="print()">Imprimir / PDF</button></div>
+  </header>
+  <section class="bloco">
+    <div class="numeros">
+      ${num(m(pico.v), `pico em ${dataHora(pico.t)}`, corPico)}
+      ${num(`+${m(pico.v - inicio.v)}`, `subida desde ${dataHora(inicio.t)} (${m(inicio.v)})`)}
+      ${trans ? num(horas(trans.dur ?? fim.t - trans.sub.t), `acima do transbordamento (${m(trans.cota)})`, trans.cor) : fx ? num(m(fx.cota), `maior cota alcançada: ${fx.nome.toLowerCase()}`, fx.cor) : ""}
+      ${num(horas(pico.t - inicio.t), "de subida até o pico")}
+      ${num(andamento ? "em curso" : horas(fim.t - pico.t), andamento ? `última leitura ${dataHora(fim.t)}` : `do pico até abaixo da atenção (${dataHora(fim.t)})`)}
+      ${num(`${pos}ª`, `maior de ${eventos.length} cheias desde ${anoIni}`)}
+    </div>
+    ${maiorAntes ? `<p class="destaque">A maior cheia desde ${dataLonga(maiorAntes.t)}, quando o rio chegou a ${m(maiorAntes.pico)}.</p>` : `<p class="destaque">A maior cheia no histórico do site, desde ${anoIni}.</p>`}
+    ${pausas.length ? `<p class="destaque" style="--c:#ec835a">O rio subiu em duas etapas: chegou a ${m(pausas[0].topo.v)} em ${dataHora(pausas[0].topo.t)} e ficou ${horas(pausas[0].ate.t - pausas[0].de.t)} sem subir antes da subida final.</p>` : ""}
+  </section>
+  <section class="bloco"><h2>Nível na régua da ${P.curto || P.nome}</h2>${grafico(S, inicio, pico, fim, cotas, passagens, pausas, principal.chuva)}
+    <p class="nota">Linha azul: nível de hora em hora. Tracejados: cotas oficiais. Barras cinza: chuva por dia no posto da régua.</p></section>
+  <div class="duas">
+    <section class="bloco"><h2>Cronologia</h2><ol class="linha">${cronologia.map(c => `<li><span>${dataHora(c.t)}</span><span class="q">${m(c.v)}</span><span>${c.cor ? `<i class="ponto" style="background:${c.cor}"></i>` : ""}${c.txt}</span></li>`).join("")}</ol></section>
+    <section class="bloco"><h2>Tempo em cada cota</h2>
+      <table><thead><tr><th>Cota</th><th>Passou</th><th>Voltou abaixo</th><th>Tempo</th></tr></thead><tbody>
+      ${passagens.map(p => `<tr><td><i class="ponto" style="background:${p.cor}"></i>${p.nome} (${m(p.cota)})</td><td>${dataHora(p.sub.t)}</td><td>${p.des ? dataHora(p.des.t) : "—"}</td><td><b>${p.dur ? horas(p.dur) : "em curso"}</b></td></tr>`).join("")}
+      </tbody></table>
+      <h2 style="margin-top:16px">Ritmo</h2>
+      <table><tbody>
+        <tr><td>Subida média (início → pico)</td><td><b>${fmt(taxaSub, 1)} cm/h</b></td></tr>
+        ${max1 ? `<tr><td>Maior subida em 1 h</td><td><b>${fmt(max1.d, 0)} cm</b> · ${dataHora(max1.t)}</td></tr>` : ""}
+        ${max3 ? `<tr><td>Maior subida em 3 h</td><td><b>${fmt(max3.d, 0)} cm</b> · ${dataHora(max3.t)}</td></tr>` : ""}
+        ${andamento ? "" : `<tr><td>Descida média (pico → atenção)</td><td><b>${fmt(taxaDes, 1)} cm/h</b></td></tr>`}
+      </tbody></table></section>
+  </div>
+  <section class="bloco"><h2>Réguas rio acima</h2>
+    <table><thead><tr><th>Régua</th><th>Pico</th><th>Quando</th><th>Antes da cidade</th><th>Tempo usual</th></tr></thead><tbody>
+    ${linhasAcima.map(l => l.sem ? `<tr><td>${l.e.curto || l.e.nome}</td><td class="sem" colspan="4">sem leituras nesse período</td></tr>` :
+      `<tr><td>${l.e.curto || l.e.nome}</td><td><i class="ponto" style="background:${l.f?.[2] || (l.temCota ? "#0a8f14" : "#c9c7c0")}"></i><b>${m(l.p.v)}</b> ${l.f ? l.f[1].toLowerCase() : l.temCota ? "normal" : ""}</td><td>${dataHora(l.p.t)}</td>` +
+      `<td><b>${l.def >= 0 ? `${Math.round(l.def / H)} h` : `${Math.round(-l.def / H)} h depois`}</b></td><td>${l.e.rio_acima?.horas_ate_cidade ? `~${l.e.rio_acima.horas_ate_cidade} h` : l.e.rio_acima?.afluente ? "afluente" : "—"}</td></tr>`).join("")}
+    </tbody></table>
+    <p class="nota">"Antes da cidade": quantas horas o pico de cada régua veio antes do pico na ${P.curto || P.nome}. "Tempo usual": o tempo de viagem que a previsão do site usa.</p></section>
+  <section class="bloco"><h2>Chuva medida</h2>
+    <table><thead><tr><th>Posto</th><th>72 h antes do pico</th><th>Do início ao pico</th></tr></thead><tbody>
+    ${linhasChuva.map(l => l.tem ? `<tr><td>${l.e.curto || l.e.nome}</td><td><b>${fmt(l.d72, 1)} mm</b></td><td>${fmt(l.cheia, 1)} mm</td></tr>` : `<tr><td>${l.e.curto || l.e.nome}</td><td class="sem" colspan="2">sem dados</td></tr>`).join("")}
+    ${bacia72 != null ? `<tr><td><b>Média da bacia</b> (${regioes.map(r => `${r.nome} ${fmt(r.v, 0)}`).join(" · ")})</td><td><b>${fmt(bacia72, 0)} mm</b></td><td></td></tr>` : ""}
+    </tbody></table></section>
+  <footer><span>Dados: SP Águas (SIBH) e ANA, guardados de hora em hora pelo site; os horários de passagem têm precisão de 1 h. Resumo automático, sem revisão humana.</span><a href="./">rio.slparaitinga.com</a></footer>`;
+
+  document.querySelector("#escolha").onchange = e => { location.search = `?pico=${e.target.value}`; };
+  document.querySelector("#copiar").onclick = async e => {
+    try { await navigator.clipboard.writeText(resumo); e.target.textContent = "Copiado ✓"; }
+    catch { prompt("Copie o resumo:", resumo); }
+  };
+  document.body.dataset.pronto = "1";
+}
+
+function grafico(S, inicio, pico, fim, cotas, passagens, pausas, chuva) {
+  const W = 920, Hn = 300, Hc = 60, E = 44, D = 12, topo = 14;
+  const a = inicio.t - 12 * H, b = fim.t + 12 * H, s = S.filter(l => l.t >= a && l.t <= b);
+  const cs = FAIXAS.map(([c]) => cotas[c]).filter(v => v != null);
+  const vmin = Math.max(0, Math.min(...s.map(l => l.v), cotas.atencao) - 30), vmax = Math.max(pico.v, ...cs) + 30;
+  const x = t => E + (t - a) / (b - a) * (W - E - D), y = v => topo + (vmax - v) / (vmax - vmin) * (Hn - topo - 8);
+  let g = "";
+  // faixas de fundo e linhas das cotas
+  FAIXAS.forEach(([c, nome, cor], i) => {
+    if (cotas[c] == null) return;
+    const sup = FAIXAS.slice(i + 1).map(([k]) => cotas[k]).find(v => v != null) ?? vmax;
+    g += `<rect x="${E}" width="${W - E - D}" y="${y(Math.min(sup, vmax))}" height="${y(cotas[c]) - y(Math.min(sup, vmax))}" fill="${cor}" opacity=".07"/>` +
+      `<line x1="${E}" x2="${W - D}" y1="${y(cotas[c])}" y2="${y(cotas[c])}" stroke="${cor}" stroke-width="1.5" stroke-dasharray="6 5"/>` +
+      `<text x="${E - 6}" y="${y(cotas[c]) + 4}" text-anchor="end">${fmt(cotas[c] / 100)}</text>` +
+      `<text x="${W - D - 4}" y="${y(cotas[c]) - 4}" text-anchor="end" style="fill:${cor};font-weight:650">${nome}</text>`;
+  });
+  // dias: linha fina na virada e o nome
+  const dia0 = brt(a); dia0.setUTCHours(24, 0, 0, 0);
+  for (let t = +dia0 + BRT; t < b; t += 24 * H) {
+    g += `<line x1="${x(t)}" x2="${x(t)}" y1="${topo}" y2="${Hn + Hc + 4}" stroke="var(--linha)"/>`;
+    if (x(t) + 30 < W) { const d = brt(t); g += `<text x="${x(t) + 4}" y="${Hn + Hc + 20}">${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)}</text>`; }
+  }
+  // chuva por dia no posto da régua
+  const dias = [];
+  for (let t = +dia0 + BRT - 24 * H; t < b; t += 24 * H) dias.push({ t, v: soma(chuva, t, t + 24 * H) });
+  const cmax = Math.max(20, ...dias.map(d => d.v)), yb = Hn + Hc;
+  for (const d of dias) {
+    const x0 = Math.max(E, x(d.t)) + 2, x1 = Math.min(W - D, x(d.t + 24 * H)) - 2, h = d.v / cmax * (Hc - 16);
+    if (x1 - x0 < 4 || d.v < .5) continue;
+    g += `<rect x="${x0}" width="${x1 - x0}" y="${yb - h}" height="${h}" fill="#b9b7b0" rx="2"/><text x="${(x0 + x1) / 2}" y="${yb - h - 3}" text-anchor="middle">${fmt(d.v, 0)} mm</text>`;
+  }
+  g += `<line x1="${E}" x2="${W - D}" y1="${yb}" y2="${yb}" stroke="var(--linha)"/>`;
+  // nível (interrompe nas falhas de mais de 2 h)
+  let d = "", ult = null;
+  for (const l of s) { d += `${ult && l.t - ult.t <= 2 * H ? "L" : "M"}${x(l.t).toFixed(1)} ${y(l.v).toFixed(1)}`; ult = l; }
+  g += `<path d="${d}" fill="none" stroke="var(--nivel)" stroke-width="3" stroke-linejoin="round"/>`;
+  const marca = (l, txt, cor, cima = true) => `<circle cx="${x(l.t)}" cy="${y(l.v)}" r="4.5" fill="${cor}" stroke="#fff" stroke-width="1.5"/>` +
+    (txt ? `<text x="${Math.min(Math.max(x(l.t), E + 60), W - D - 60)}" y="${y(l.v) + (cima ? -10 : 18)}" text-anchor="middle" style="fill:var(--tinta);font-weight:650;paint-order:stroke;stroke:var(--fundo);stroke-width:4px">${txt}</text>` : "");
+  for (const p of passagens) { g += marca(p.sub, "", p.cor); if (p.des) g += marca(p.des, "", p.cor); }
+  for (const p of pausas) g += marca(p.topo, `${m(p.topo.v)} · ${dataHora(p.topo.t)}`, "#52514e");
+  g += marca(inicio, `${m(inicio.v)} · ${dataHora(inicio.t)}`, "#52514e", false) + marca(pico, `pico ${m(pico.v)} · ${dataHora(pico.t)}`, "var(--tinta)");
+  return `<svg viewBox="0 0 ${W} ${Hn + Hc + 26}" role="img" aria-label="Nível do rio e chuva durante a cheia">${g}</svg>`;
+}
+
+montar().catch(e => { document.querySelector("#pagina").innerHTML = `<p class="nota">Não foi possível montar o resumo (${e.message}).</p>`; console.error(e); });
+</script>
+</body>
+</html>

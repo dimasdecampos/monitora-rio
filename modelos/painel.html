@@ -320,6 +320,8 @@
   ol.cheias .quando em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--acento); margin-left: 6px; text-transform: uppercase; letter-spacing: .04em; }
   ol.cheias .pico { font-weight: 750; font-size: 17px; text-align: right; font-variant-numeric: tabular-nums; }
   ol.cheias .extra { font-size: 12px; color: var(--tinta-2); }
+  ol.cheias a.resumo, a.rec-resumo { color: var(--acento); font-weight: 650; text-decoration: none; white-space: nowrap; }
+  a.rec-resumo { display: inline-block; margin-top: 6px; font-size: 14px; }
   ol.cheias .pill { justify-self: end; font-size: 12px; padding: 2px 9px 2px 7px; }
 
   details.card summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; }
@@ -2247,12 +2249,28 @@ function desenharCheias() {
   $("#cheias").innerHTML = esc.map(r => {
     const ontem = porData.get(new Date(t(r.d) - 864e5).toISOString().slice(0, 10));
     const sub = ontem?.nmin != null ? r.nmax - Math.min(ontem.nmin, r.nmin ?? Infinity) : null, st = classificar(r.nmax);
-    return `<li><span class="quando">${dataCurta(r.d)}${r.d.startsWith(ano) ? "<em>este ano</em>" : ""}</span><span class="pico">${fmt(r.nmax / 100, 2)} m</span>
+    return `<li data-d="${r.d}" data-n="${r.nmax}"><span class="quando">${dataCurta(r.d)}${r.d.startsWith(ano) ? "<em>este ano</em>" : ""}</span><span class="pico">${fmt(r.nmax / 100, 2)} m</span>
       <span class="extra">${sub != null ? `subiu ${fmt(sub / 100, 2)} m em 24 h` : ""}${r.vmax != null ? ` · ${fmt(r.vmax, 0)} m³/s` : ""}</span>
       ${st.sem ? "" : `<span class="pill"><i style="background:${tok(st.cor)}"></i>${st.nome}</span>`}</li>`;
   }).join("");
   const desde = dias[0]?.d.slice(0, 4);
+  linksResumo();
   $("#cheiasSub").textContent = `Os 10 maiores picos desde ${desde}, com pelo menos 7 dias entre eles.`;
+}
+
+// link "ver resumo" em cada cheia da régua principal: abre evento.html na cheia de estatisticas.json com o mesmo pico
+// (até 36 h e 5 cm de diferença do maior nível do dia); sem cheia correspondente, a linha fica sem link
+const picoEvento = e => Date.parse(e.data + ":00:00-03:00");
+async function linksResumo() {
+  if (!config.evento || estado.estacao !== P) return;
+  const ev = (await carregarEstat())?.recessao?.eventos || [];
+  for (const li of document.querySelectorAll("#cheias li[data-d]")) {
+    const t = Date.parse(li.dataset.d + "T12:00:00-03:00"), n = +li.dataset.n;
+    const e = ev.find(e => Math.abs(picoEvento(e) - t) <= 36 * 36e5 && Math.abs(e.pico - n) <= 5);
+    const extra = li.querySelector(".extra");
+    if (e && extra && !extra.querySelector(".resumo"))
+      extra.insertAdjacentHTML("beforeend", `${extra.textContent.trim() ? " · " : ""}<a class="resumo" href="${config.evento}?pico=${e.data}" target="_blank" rel="noopener">ver resumo</a>`);
+  }
 }
 
 function desenharCalor() {
@@ -3006,7 +3024,13 @@ async function desenharRecessao() {
       texto = `A régua ${apelido(P)} está acima da atenção (${fmt(u.nivel / 100, 2)} m) e ainda não começou a baixar.`;
       $("#pcardRecessao").innerHTML = `<i style="background:${tok("--alerta")}"></i>Ainda não baixando`;
     }
-  } else $("#pcardRecessao").innerHTML = `<i style="background:${tok("--bom")}"></i>Abaixo da atenção`;
+  } else {
+    $("#pcardRecessao").innerHTML = `<i style="background:${tok("--bom")}"></i>Abaixo da atenção`;
+    // cheia que acabou há até 10 dias: link para o resumo dela (estatisticas.json é refeito todo dia)
+    const ultima = estat.recessao.eventos?.at(-1), quando = ultima && picoEvento(ultima);
+    if (config.evento && quando && Date.now() - quando <= 10 * 864e5)
+      texto += `<br><a class="rec-resumo" href="${config.evento}?pico=${ultima.data}" target="_blank" rel="noopener">Ver o resumo da última cheia (pico de ${fmt(ultima.pico / 100, 2)} m em ${new Date(quando).toLocaleDateString("pt-BR", { day: "numeric", month: "short" })}) →</a>`;
+  }
   $("#recTexto").innerHTML = texto;
   const maxH = Math.max(...fx.map(f => f.p75_h));
   $("#recLista").innerHTML = fx.map(f => `<li class="${f === atual ? "atual" : ""}"><strong>Pico ${f.nome} (${fmt(f.de / 100, 2)}${f.ate < 9000 ? `–${fmt(f.ate / 100, 2)}` : "+"} m)</strong>
