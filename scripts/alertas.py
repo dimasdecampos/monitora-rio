@@ -321,6 +321,19 @@ def cascata_rio_acima(m, ca):
     return [(v - s["P"][t["P"]]) * 100 for v in s["P"][t["P"] + 1:]]
 
 
+def pousar(linha, y0, minimo):
+    """Perto do mínimo dos últimos 30 dias o rio desce cada vez mais devagar: a linha se deita em vez de ser cortada
+    num piso. linha: [(horas, mín, provável, máx)] em metros — mesma conta de pousar no painel."""
+    alto = max(0, y0 - minimo); b = -.1 + .15 * min(1, alto / .3); K = max(.05, min(.35, alto - b))
+    def deitar(x, base):
+        return x if x >= y0 or x >= base + K else max(0, min(y0, base + K * math.exp((x - base - K) / K)))
+    out = []
+    for h, lo, md, hi in linha:
+        md = deitar(md, minimo + b)
+        out.append((h, min(md, deitar(lo, minimo - .1)), md, max(hi, md + .25 * min(1, h / 72) * min(1, alto / .6))))
+    return out
+
+
 def trajetoria(modelo, serie, ctx, agora=None):
     """Linha de previsão da régua principal (1 h a 7 dias) — mesma conta de linhaPrevista no painel
     (scripts/testar_previsao.py confere). Devolve [(horas, mín, provável, máx)] em metros, ou None."""
@@ -335,8 +348,8 @@ def trajetoria(modelo, serie, ctx, agora=None):
     S = lambda a, b: sum(media[max(0, a):max(0, b)])
     xa, xb, xs, xn = math.log1p(S(i - 24, i + 1)), math.log1p(S(i - 72, i + 1)), S(i - 720, i - 72) / 100, H0 / 100
     dc6 = ctx["dc6"] if "B" in ctx["versao"] and ctx["dc6"] is not None else 0
-    # não deixa a previsão abaixo do mínimo dos últimos 30 dias (o painel usa a mesma janela)
-    piso = max(0, min(v for t, v in serie if t >= t1 - timedelta(hours=720)) / 100 - .1)
+    # a descida se deita perto do mínimo dos últimos 30 dias (pousar; o painel usa a mesma janela)
+    minimo = min(v for t, v in serie if t >= t1 - timedelta(hours=720)) / 100
     hs, lo, md, hi = [], [], [], []
     for pz in tr["prazos"]:
         h = pz["h"]
@@ -345,7 +358,7 @@ def trajetoria(modelo, serie, ctx, agora=None):
         v = [1, xn, xn * xn, xa, xb, xs, ra, rf, ra * xs, rf * xs, ra * xn, xa * (24 / (h + 24)), max(dc6, 0) / 100 * (24 / (h + 24))]
         p = sum(w * x for w, x in zip(pz["pesos"], v))
         q = next(fx for fx in pz["faixas"] if p <= fx["ate"])["q"]
-        hs.append(h); lo.append(max(piso, y0 + (p + q[1]) / 100)); md.append(max(piso, y0 + (p + q[3]) / 100)); hi.append(y0 + (p + q[5]) / 100)
+        hs.append(h); lo.append(y0 + (p + q[1]) / 100); md.append(y0 + (p + q[3]) / 100); hi.append(y0 + (p + q[5]) / 100)
     if not hs: return None
     # com Barro Vermelho e Cunha transmitindo: 1 a 24 h pelas réguas rio acima (scripts/modelo_cheias/rio_acima.py);
     # depois, a linha por chuva, deslocada para continuar de onde a rio acima termina — igual ao painel
@@ -367,7 +380,7 @@ def trajetoria(modelo, serie, ctx, agora=None):
                 p += sobe_mc * mc["peso"] * min(1, (mc["some_em_h"] - h) / (mc["some_em_h"] - mc["cheio_ate_h"])) * (casc[h - 1] - p)
             # rio alto: faixa própria (scripts/modelo_cheias/faixa_alto.py)
             qf = pz["faixas"]["alto"][0]["q"] if e["p"][0] >= ra.get("alto_cm", 1e9) and "alto" in pz["faixas"] else q
-            novos.append([h, max(piso, y0 + (p + qf[1]) / 100), max(piso, y0 + (p + q[3]) / 100), y0 + (p + qf[5]) / 100])
+            novos.append([h, y0 + (p + qf[1]) / 100, y0 + (p + q[3]) / 100, y0 + (p + qf[5]) / 100])
         out = [list(x) for x in novos]
         if novos and novos[-1][0] in hs:
             fim = novos[-1]; j24 = hs.index(fim[0]); velho = list(zip(lo, md, hi))
@@ -378,9 +391,9 @@ def trajetoria(modelo, serie, ctx, agora=None):
                 for c in range(3):
                     x = velho[j][c] + dv[c] * s_
                     pt.append(x if sobe else min(x, ant[1 + c]))
-                pt[2] = max(piso, pt[2]); pt[1] = max(piso, min(pt[1], pt[2])); pt[3] = max(pt[3], pt[2])
+                pt[1] = min(pt[1], pt[2]); pt[3] = max(pt[3], pt[2])
                 out.append(pt); ant = pt
-        return [(h, min(a, m_), m_, max(b, m_)) for h, a, m_, b in out]
+        return pousar([(h, min(a, m_), m_, max(b, m_)) for h, a, m_, b in out], y0, minimo)
     pode = [j > 0 and S(i + hs[j - 1] + 1, i + h + 1) * f >= 5 for j, h in enumerate(hs)]
     lo, md, hi = (sem_subir_sem_chuva(c, pode) for c in (lo, md, hi))
     lo = [min(a, b) for a, b in zip(lo, md)]; hi = [max(a, b) for a, b in zip(hi, md)]
@@ -394,8 +407,8 @@ def trajetoria(modelo, serie, ctx, agora=None):
         m_ = (1 - w) * tend(3) + w * lin(md[0])
         l_ = (1 - w) * min(y0, tend(3)) + w * lin(lo[0])
         h_ = (1 - w) * max(y0, tend(4.5)) + w * lin(hi[0])
-        out.append((h, max(piso, min(l_, m_)), max(piso, m_), max(h_, m_)))
-    return out + list(zip(hs, lo, md, hi))
+        out.append((h, min(l_, m_), m_, max(h_, m_)))
+    return pousar(out + list(zip(hs, lo, md, hi)), y0, minimo)
 
 
 def calculadora(pm, versao, ref, f48, p24, p72, api, dc6=None, dc12=None, pluv=None):

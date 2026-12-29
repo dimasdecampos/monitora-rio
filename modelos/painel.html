@@ -238,7 +238,8 @@
     #cardGrafico.cheio details.filtros .seg.grande { width: auto; }
   }
   .area-chuva { position: relative; height: 92px; margin-top: 2px; touch-action: pan-y; }
-  .area-chuva .rot-chuva { position: absolute; left: 50px; top: 0; font-size: 12px; color: var(--tinta-3); font-weight: 600; pointer-events: none; }
+  .area-chuva .rot-chuva { position: absolute; left: 50px; right: 0; top: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--tinta-3); font-weight: 600; pointer-events: none; }
+  @media (max-width: 520px) { .rot-chuva .detalhe { display: none; } }   /* no celular o título fica numa linha só, sem cobrir o gráfico */
 
   .nav { position: relative; height: 46px; margin-top: 10px; border-radius: 10px; background: var(--superficie-2); touch-action: none; user-select: none; cursor: pointer; }
   .nav svg { position: absolute; inset: 6px 0; width: 100%; height: calc(100% - 12px); }
@@ -1607,7 +1608,7 @@ function aplicarRegioesOcultas() {
 const regioesLigadas = () => bacia.regioes.filter(r => !ler("regioesOcultas", []).includes(r.curto)).length || 1;
 
 function chuvaBaciaEm(alvo, futuro) {
-  const porDia = $("#rotChuva").textContent.includes("dia"), tol = porDia ? 864e5 : 36e5;
+  const porDia = $("#rotChuva").textContent.includes("por dia"), tol = porDia ? 864e5 : 36e5;
   const itens = graficos.chuva.data.datasets.filter((d, k) => d.regiao && d.tipo === (futuro ? "prv" : "med") && graficos.chuva.isDatasetVisible(k)).map(d => {
     const q = d.real.length ? pontoEm(d.real, alvo) : null; return { d, v: q && Math.abs(q.x - alvo) < tol ? q.y : 0 };
   });
@@ -1745,6 +1746,20 @@ function seguirConta(pts, ultimo, k, chuva) {
   });
   for (const p of pts) { p.hi = Math.max(p.hi, p.md); p.lo = Math.min(p.lo, p.md); }
 }
+// perto do mínimo dos últimos 30 dias o rio desce cada vez mais devagar: a linha acompanha (curva que se deita), em vez de
+// descer reta e ser cortada num piso. Vindo de cima, ele costuma parar de 5 a 18 cm acima do mínimo (medianas, por
+// prazo, dos casos de 2024–2026 em que a conta mandava mais baixo); já perto do mínimo, pode fazer um novo, até 10 cm abaixo.
+// Mesma conta em pousar, em scripts/alertas.py
+function pousar(pts, y0, minimo, t0) {
+  const alto = Math.max(0, y0 - minimo), b = -.1 + .15 * Math.min(1, alto / .3), K = Math.max(.05, Math.min(.35, alto - b));
+  const deitar = (x, base) => x >= y0 || x >= base + K ? x : Math.max(0, Math.min(y0, base + K * Math.exp((x - base - K) / K)));
+  for (const p of pts) {
+    if (p.x <= t0) continue;
+    p.md = deitar(p.md, minimo + b); p.lo = Math.min(p.md, deitar(p.lo, minimo - .1));
+    // com o rio descendo de alto, a faixa não fecha em cima da linha: sobra o erro que a conta costuma ter
+    p.hi = Math.max(p.hi, p.md + .25 * Math.min(1, (p.x - t0) / (72 * 36e5)) * Math.min(1, alto / .6));
+  }
+}
 // cod: régua da cidade em que a linha é desenhada (padrão: a mostrada no gráfico); cru: sem seguirConta
 // (picoDaLinha, que entra na conta)
 function linhaPrevista(ultimo, cod = estado.estacao, cru = false) {
@@ -1752,7 +1767,7 @@ function linhaPrevista(ultimo, cod = estado.estacao, cru = false) {
   if (!m?.passarela?.trajetoria || !ref || !d || !REGUAS_CIDADE.includes(cod)) return null;
   // o modelo trabalha na régua principal: converte a variação para a régua mostrada
   const k = cod === P ? 1 : config.conversoes[cod][1];
-  // não deixa a previsão abaixo do mínimo dos últimos 30 dias (o robô de avisos usa a mesma janela). Com 72 h ou
+  // a descida se deita perto do mínimo dos últimos 30 dias (pousar; o robô de avisos usa a mesma janela). Com 72 h ou
   // 7 dias, numa semana de cheias seguidas o mínimo era um vale entre elas: a descida batia nele e virava um degrau reto
   const leituras = cache[cod]?.leituras || (cod === P ? rioAcima.dados[P] : null) || [];
   const minimo = Math.min(...comNivel(leituras).filter(l => ms(l) >= ultimo.x - 720 * 36e5).map(l => l.nivel / 100), ultimo.y);
@@ -1761,7 +1776,6 @@ function linhaPrevista(ultimo, cod = estado.estacao, cru = false) {
   const f = m.fator_previsao, soma = (a, b) => d.media.slice(Math.max(0, a), Math.max(0, b)).reduce((s, v) => s + v, 0);
   const x = { a: Math.log1p(soma(i - 24, i + 1)), b: Math.log1p(soma(i - 72, i + 1)), s: soma(i - 720, i - 72) / 100, n: ref.H0 / 100 };
   // a linha parte da última leitura da estação mostrada e soma a variação prevista
-  const piso = Math.max(0, minimo - .1);   // não deixa a previsão abaixo do mínimo recente
   const mod = [], hs = [];
   for (const pz of m.passarela.trajetoria.prazos) {
     if (i + pz.h >= d.tempo.length) break;
@@ -1770,7 +1784,7 @@ function linhaPrevista(ultimo, cod = estado.estacao, cru = false) {
     const p = pz.pesos.reduce((s, w, k) => s + w * v[k], 0);
     const q = pz.faixas.find(fx => p <= fx.ate).q;
     hs.push(pz.h);
-    mod.push({ x: ultimo.x + pz.h * 36e5, lo: Math.max(piso, ultimo.y + k * (p + q[1]) / 100), md: Math.max(piso, ultimo.y + k * (p + q[3]) / 100), hi: ultimo.y + k * (p + q[5]) / 100 });
+    mod.push({ x: ultimo.x + pz.h * 36e5, lo: ultimo.y + k * (p + q[1]) / 100, md: ultimo.y + k * (p + q[3]) / 100, hi: ultimo.y + k * (p + q[5]) / 100 });
   }
   if (!mod.length) return null;
   const agoraH = d.tempo.indexOf(horaLocal(new Date()));
@@ -1790,7 +1804,7 @@ function linhaPrevista(ultimo, cod = estado.estacao, cru = false) {
       const pLinha = p, q = pz.faixas[agit ? "agitado" : "calmo"].find(fx => pLinha <= fx.ate).q;
       if (casc && pz.h < mc.some_em_h) p += sobeMc * mc.peso * Math.min(1, (mc.some_em_h - pz.h) / (mc.some_em_h - mc.cheio_ate_h)) * (casc[pz.h - 1] - p);
       const qf = e.p[0] >= ra.alto_cm && pz.faixas.alto ? pz.faixas.alto[0].q : q;   // rio alto: faixa própria (scripts/modelo_cheias/faixa_alto.py)
-      novos.push({ h: pz.h, x: ultimo.x + pz.h * 36e5, lo: Math.max(piso, ultimo.y + k * (p + qf[1]) / 100), md: Math.max(piso, ultimo.y + k * (p + q[3]) / 100), hi: ultimo.y + k * (p + qf[5]) / 100 });
+      novos.push({ h: pz.h, x: ultimo.x + pz.h * 36e5, lo: ultimo.y + k * (p + qf[1]) / 100, md: ultimo.y + k * (p + q[3]) / 100, hi: ultimo.y + k * (p + qf[5]) / 100 });
     }
     const fimNovo = novos.at(-1), j24 = hs.indexOf(fimNovo?.h);
     const pts = [{ x: ultimo.x, lo: ultimo.y, md: ultimo.y, hi: ultimo.y }, ...novos];
@@ -1802,11 +1816,12 @@ function linhaPrevista(ultimo, cod = estado.estacao, cru = false) {
         const s = Math.exp(-(hs[j] - fimNovo.h) / 36), sobe = soma(i + hs[j - 1] + 1, i + hs[j] + 1) * f >= 5;
         const pt = { h: hs[j], x: mod[j].x };
         for (const c of ["lo", "md", "hi"]) { pt[c] = mod[j][c] + dv[c] * s; if (!sobe) pt[c] = Math.min(pt[c], ant[c]); }
-        pt.md = Math.max(piso, pt.md); pt.lo = Math.max(piso, Math.min(pt.lo, pt.md)); pt.hi = Math.max(pt.hi, pt.md);
+        pt.lo = Math.min(pt.lo, pt.md); pt.hi = Math.max(pt.hi, pt.md);
         pts.push(pt); ant = pt;
       }
     }
     for (const p of pts) { p.lo = Math.min(p.lo, p.md); p.hi = Math.max(p.hi, p.md); delete p.h; }
+    pousar(pts, ultimo.y, minimo, ultimo.x);
     if (!cru) seguirConta(pts, ultimo, k, chuva);
     return { pts, chuva };
   }
@@ -1825,9 +1840,10 @@ function linhaPrevista(ultimo, cod = estado.estacao, cru = false) {
     const md = (1 - w) * tend(3) + w * lin("md");
     const lo = (1 - w) * Math.min(ultimo.y, tend(3)) + w * lin("lo");
     const hi = (1 - w) * Math.max(ultimo.y, tend(4.5)) + w * lin("hi");
-    pts.push({ x: ultimo.x + h * 36e5, lo: Math.max(piso, Math.min(lo, md)), md: Math.max(piso, md), hi: Math.max(hi, md) });
+    pts.push({ x: ultimo.x + h * 36e5, lo: Math.min(lo, md), md, hi: Math.max(hi, md) });
   }
   pts.push(...mod);
+  pousar(pts, ultimo.y, minimo, ultimo.x);
   if (!cru) seguirConta(pts, ultimo, k, chuva);
   return { pts, chuva };
 }
@@ -1959,7 +1975,7 @@ function desenharAgora(manterJanela) {
       dss.forEach((d, k) => { if (!graficos.chuva.isDatasetVisible(k)) return;
         for (const p of d.data) if (p.x >= a && p.x <= b) totais.set(p.x, modoBacia ? (totais.get(p.x) || 0) + p.y : Math.max(totais.get(p.x) || 0, p.y)); });
       graficos.chuva.options.scales.y.max = Math.max(2, Math.ceil(Math.max(0, ...totais.values()) * 1.15));
-      $("#rotChuva").textContent = modoBacia ? `Chuva na bacia (mm por ${porDia ? "dia" : "hora"}, ${regioesLigadas() < bacia.regioes.length ? "média das regiões marcadas" : `média das ${bacia.regioes.length} regiões`})` : porDia ? "Chuva (mm por dia)" : "Chuva (mm por hora)";
+      $("#rotChuva").innerHTML = modoBacia ? `Chuva na bacia (mm por ${porDia ? "dia" : "hora"}<span class="detalhe">, ${regioesLigadas() < bacia.regioes.length ? "média das regiões marcadas" : `média das ${bacia.regioes.length} regiões`}</span>)` : porDia ? "Chuva (mm por dia)" : "Chuva (mm por hora)";
       graficos.chuva.update("none");
       desenharLegChuva(a, b);
     } else $("#legChuva").innerHTML = "";
@@ -2189,7 +2205,7 @@ function atualizarLeitura() {
       let chuva = "";
       if (graficos.chuva && graficos.chuva.data.datasets[0]?.regiao) chuva = chuvaBaciaEm(alvo, true);
       else if (graficos.chuva) {
-        const dsp = graficos.chuva.data.datasets[1].data, porDia = $("#rotChuva").textContent.includes("dia"), q = pontoEm(dsp, alvo);
+        const dsp = graficos.chuva.data.datasets[1].data, porDia = $("#rotChuva").textContent.includes("por dia"), q = pontoEm(dsp, alvo);
         if (dsp.length && q && Math.abs(q.x - alvo) < (porDia ? 864e5 : 36e5)) chuva = `<span><i class="barra" style="background:color-mix(in srgb, ${tok("--chuva")} 45%, transparent)"></i><b>${fmt(q.y, 1)} mm</b>previstos ${porDia ? "no dia" : "na hora"}</span>`;
       }
       $("#leitura").innerHTML = `<time>${md != null ? "Previsão" : "Sem previsão para esta data"} · ${quando(alvo)}</time><div class="vals">` +
@@ -2202,7 +2218,7 @@ function atualizarLeitura() {
     let chuva = "";
     if (graficos.chuva && graficos.chuva.data.datasets[0]?.regiao) chuva = chuvaBaciaEm(alvo, false);
     else if (graficos.chuva) {
-      const ds = graficos.chuva.data.datasets[0].data, q = pontoEm(ds, alvo), porDia = $("#rotChuva").textContent.includes("dia");
+      const ds = graficos.chuva.data.datasets[0].data, q = pontoEm(ds, alvo), porDia = $("#rotChuva").textContent.includes("por dia");
       chuva = `<span><i class="barra" style="background:${tok("--chuva")}"></i><b>${fmt(q && Math.abs(q.x - alvo) < (porDia ? 864e5 : 36e5) ? q.y : 0, 1)} mm</b>${porDia ? "no dia" : "na hora"}</span>`;
     }
     $("#leitura").innerHTML = `<time>${estado.cursor == null ? "Última leitura · " : ""}${quando(p.x)}</time><div class="vals">
